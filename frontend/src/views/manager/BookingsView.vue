@@ -1,0 +1,233 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { LogIn, LogOut, Search } from 'lucide-vue-next'
+import { api, type Booking, type Room } from '@/api'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import Tag from '@/components/ui/Tag.vue'
+import Modal from '@/components/ui/Modal.vue'
+import Pagination from '@/components/ui/Pagination.vue'
+import Loading from '@/components/ui/Loading.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import { formatDateTime, formatMoney, today } from '@/utils/format'
+import { BOOKING_STATUS } from '@/utils/status'
+import { reportError } from '@/utils/error'
+import { toast } from '@/components/ui/toast'
+import { useManagedHotels } from './useManagedHotels'
+
+const props = defineProps<{ hotelId: string }>()
+const hotelId = () => Number(props.hotelId)
+const route = useRoute()
+const router = useRouter()
+const { hotel, loadHotels } = useManagedHotels(hotelId)
+
+const STATUS_OPTIONS = [
+  { value: '', label: '全部状态' },
+  { value: 'confirmed', label: '已确认' },
+  { value: 'checked_in', label: '已入住' },
+  { value: 'checked_out', label: '已退房' },
+  { value: 'cancelled', label: '已取消' },
+]
+
+const status = ref<string>(typeof route.query.status === 'string' ? route.query.status : '')
+const page = ref(1)
+const pageSize = 20
+const total = ref(0)
+const bookings = ref<Booking[]>([])
+const loading = ref(true)
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await api.listManagedBookings({ hotel_id: hotelId(), status: status.value || undefined, page: page.value, page_size: pageSize })
+    bookings.value = res.items
+    total.value = res.total
+  } catch (e) {
+    reportError(e, '加载订单失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(status, () => {
+  page.value = 1
+  // 同步到 URL，概览页的"查看待入住"链接能保持筛选
+  router.replace({ query: status.value ? { status: status.value } : {} })
+  load()
+})
+
+function onPageChange(p: number) {
+  page.value = p
+  load()
+}
+
+// ---- 入住 ----
+const checkInTarget = ref<Booking | null>(null)
+const checkInRooms = ref<Room[]>([])
+const checkInRoomId = ref<string>('')
+const checkInBusy = ref(false)
+
+const checkInRoomOptions = computed(() => [
+  { value: '', label: '自动分配（按房号升序）' },
+  ...checkInRooms.value.map((r) => ({ value: String(r.id), label: `${r.room_no} · ${r.room_type_name}` })),
+])
+
+const todayStr = today()
+/** 入住日期已到或已过，且未取消且未入住，才显示"办理入住"。 */
+function canCheckIn(b: Booking): boolean {
+  return b.status === 'confirmed' && b.check_in <= todayStr
+}
+
+async function openCheckIn(b: Booking) {
+  checkInTarget.value = b
+  checkInRoomId.value = ''
+  checkInOpen.value = true
+  try {
+    const res = await api.listRooms(hotelId())
+    // 只列出该房型、可运营的房间；是否被占用由后端在提交时校验
+    checkInRooms.value = res.items.filter((r) => r.room_type_id === b.room_type_id && r.status === 'active')
+  } catch (e) {
+    reportError(e, '加载客房失败')
+  }
+}
+
+const checkInOpen = ref(false)
+
+async function submitCheckIn() {
+  if (!checkInTarget.value || checkInBusy.value) return
+  checkInBusy.value = true
+  try {
+    const id = checkInRoomId.value ? Number(checkInRoomId.value) : undefined
+    const updated = await api.checkIn(checkInTarget.value.id, id)
+    toast.success(`已入住，分配 ${updated.room_no} 房`)
+    checkInOpen.value = false
+    await load()
+  } catch (e) {
+    reportError(e, '入住失败')
+  } finally {
+    checkInBusy.value = false
+  }
+}
+
+// ---- 退房 ----
+const checkOutTarget = ref<Booking | null>(null)
+const checkOutBusy = ref(false)
+
+async function submitCheckOut() {
+  if (!checkOutTarget.value || checkOutBusy.value) return
+  checkOutBusy.value = true
+  try {
+    await api.checkOut(checkOutTarget.value.id)
+    toast.success(`${checkOutTarget.value.room_no} 房已退房`)
+    checkOutTarget.value = null
+    await load()
+  } catch (e) {
+    reportError(e, '退房失败')
+  } finally {
+    checkOutBusy.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadHotels()
+  load()
+})
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>订单</h1>
+        <p class="desc">{{ hotel?.name }} · 共 {{ total }} 条</p>
+      </div>
+      <Select v-model="status" :options="STATUS_OPTIONS" style="width: 160px" />
+    </div>
+
+    <div v-if="loading"><Loading /></div>
+    <EmptyState v-else-if="bookings.length === 0" :icon="Search" title="没有符合条件的订单" />
+
+    <div v-else class="table-wrap">
+      <Table>
+        <template #head>
+          <tr>
+            <th>订单号</th>
+            <th>房型 / 房间</th>
+            <th>联系人</th>
+            <th>入住</th>
+            <th>退房</th>
+            <th class="text-right">金额</th>
+            <th>状态</th>
+            <th class="text-right">操作</th>
+          </tr>
+        </template>
+        <tr v-for="b in bookings" :key="b.id">
+          <td>
+            <div class="mono">{{ b.booking_no }}</div>
+            <div class="cell-sub">{{ formatDateTime(b.created_at) }}</div>
+          </td>
+          <td>
+            <div>{{ b.room_type_name }}</div>
+            <div class="cell-sub">{{ b.room_no ? `${b.room_no} 房` : '未分配' }} · {{ b.guests }} 位</div>
+          </td>
+          <td>
+            <div>{{ b.contact_name }}</div>
+            <div class="cell-sub num">{{ b.contact_phone }}</div>
+          </td>
+          <td class="num">{{ b.check_in }}</td>
+          <td class="num">{{ b.check_out }}</td>
+          <td class="text-right num">{{ formatMoney(b.total_amount) }}</td>
+          <td><Tag :tone="BOOKING_STATUS[b.status].tone" dot>{{ BOOKING_STATUS[b.status].label }}</Tag></td>
+          <td class="text-right">
+            <div class="row" style="justify-content: flex-end; gap: 6px">
+              <Button v-if="canCheckIn(b)" size="sm" variant="primary" @click="openCheckIn(b)"><LogIn :size="13" />办理入住</Button>
+              <Button v-else-if="b.status === 'checked_in'" size="sm" @click="checkOutTarget = b"><LogOut :size="13" />办理退房</Button>
+              <span v-else-if="b.status === 'confirmed'" class="text-xs text-tertiary">未到入住日</span>
+            </div>
+          </td>
+        </tr>
+      </Table>
+    </div>
+    <Pagination v-if="!loading" :page="page" :page-size="pageSize" :total="total" @change="onPageChange" />
+
+    <!-- 入住 -->
+    <Modal :open="checkInOpen" title="办理入住" width="440px" :close-on-backdrop="!checkInBusy" @close="checkInOpen = false">
+      <div v-if="checkInTarget" class="col" style="gap: 16px">
+        <dl class="dl">
+          <dt>订单</dt><dd class="mono">{{ checkInTarget.booking_no }}</dd>
+          <dt>客人</dt><dd>{{ checkInTarget.contact_name }} · {{ checkInTarget.guests }} 位</dd>
+          <dt>房型</dt><dd>{{ checkInTarget.room_type_name }}</dd>
+          <dt>特殊要求</dt><dd>{{ checkInTarget.special_requests || '—' }}</dd>
+        </dl>
+        <Select v-model="checkInRoomId" label="分配房间" :options="checkInRoomOptions" />
+        <p v-if="checkInRooms.length === 0" class="text-sm text-danger">该房型没有可运营的客房，请先在"客房"页添加或恢复。</p>
+      </div>
+      <template #footer>
+        <Button :disabled="checkInBusy" @click="checkInOpen = false">取消</Button>
+        <Button variant="primary" :disabled="checkInBusy || checkInRooms.length === 0" @click="submitCheckIn">{{ checkInBusy ? '处理中…' : '确认入住' }}</Button>
+      </template>
+    </Modal>
+
+    <!-- 退房 -->
+    <Modal :open="!!checkOutTarget" title="办理退房" width="400px" @close="checkOutTarget = null">
+      <p v-if="checkOutTarget">
+        确认 <strong>{{ checkOutTarget.room_no }} 房</strong>（{{ checkOutTarget.contact_name }}，{{ checkOutTarget.check_in }} 入住）退房？
+      </p>
+      <p class="text-secondary text-sm" style="margin-top: 8px">退房后房间状态由后续订单决定，可立即接待下一单。</p>
+      <template #footer>
+        <Button :disabled="checkOutBusy" @click="checkOutTarget = null">取消</Button>
+        <Button variant="primary" :disabled="checkOutBusy" @click="submitCheckOut">{{ checkOutBusy ? '处理中…' : '确认退房' }}</Button>
+      </template>
+    </Modal>
+  </div>
+</template>
+
+<style scoped>
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.cell-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.dl { display: grid; grid-template-columns: 72px 1fr; gap: 8px 12px; margin: 0; font-size: 13px; }
+.dl dt { color: var(--text-secondary); }
+.dl dd { margin: 0; }
+</style>
