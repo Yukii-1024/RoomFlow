@@ -57,6 +57,39 @@ const errors = ref<{ base_price?: string; max_guests?: string; area?: string }>(
 const isEdit = computed(() => editing.value !== null)
 const activeCount = computed(() => types.value.filter((t) => t.status === 'active').length)
 
+// ---- 批量状态 ----
+const selected = ref<number[]>([])
+const batchBusy = ref(false)
+
+const allSelected = computed(() => types.value.length > 0 && types.value.every((t) => selected.value.includes(t.id)))
+
+function toggleAll() {
+  if (allSelected.value) selected.value = []
+  else selected.value = types.value.map((t) => t.id)
+}
+
+function toggleOne(id: number) {
+  selected.value = selected.value.includes(id)
+    ? selected.value.filter((x) => x !== id)
+    : [...selected.value, id]
+}
+
+async function batchStatus(status: 'active' | 'inactive') {
+  if (selected.value.length === 0 || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    await Promise.all(selected.value.map((id) => api.setRoomTypeStatus(id, status)))
+    toast.success(`已更新 ${selected.value.length} 个房型`)
+    selected.value = []
+    await load()
+  } catch (e) {
+    reportError(e, '批量更新失败')
+    await load()
+  } finally {
+    batchBusy.value = false
+  }
+}
+
 function toggle(list: string[], key: string) {
   const i = list.indexOf(key)
   if (i === -1) list.push(key)
@@ -165,9 +198,17 @@ onMounted(async () => {
     </p>
 
     <div class="toolbar">
-      <span class="text-sm text-secondary">
-        启用 <span class="num">{{ activeCount }}</span> · 停用 <span class="num">{{ types.length - activeCount }}</span>
-      </span>
+      <div class="row wrap">
+        <span class="text-sm text-secondary">
+          启用 <span class="num">{{ activeCount }}</span> · 停用 <span class="num">{{ types.length - activeCount }}</span>
+        </span>
+        <template v-if="selected.length">
+          <span class="text-sm text-secondary">已选 <span class="num">{{ selected.length }}</span> 个</span>
+          <Button size="sm" :disabled="batchBusy" @click="batchStatus('inactive')">批量停用</Button>
+          <Button size="sm" :disabled="batchBusy" @click="batchStatus('active')">批量启用</Button>
+          <button type="button" class="link-btn" @click="selected = []">清除</button>
+        </template>
+      </div>
       <span class="text-sm text-tertiary">启用中的房型才会展示给顾客</span>
     </div>
 
@@ -180,6 +221,16 @@ onMounted(async () => {
       <Table>
         <template #head>
           <tr>
+            <th class="select-col">
+              <input
+                type="checkbox"
+                class="row-check"
+                :checked="allSelected"
+                :indeterminate="selected.length > 0 && !allSelected"
+                aria-label="全选房型"
+                @change="toggleAll"
+              />
+            </th>
             <th>名称</th>
             <th>基础价格 / 晚</th>
             <th>可住</th>
@@ -190,6 +241,15 @@ onMounted(async () => {
           </tr>
         </template>
         <tr v-for="t in types" :key="t.id">
+          <td class="select-col">
+            <input
+              type="checkbox"
+              class="row-check"
+              :checked="selected.includes(t.id)"
+              :aria-label="`选择 ${t.name}`"
+              @change="toggleOne(t.id)"
+            />
+          </td>
           <td>
             <div class="cell-main">{{ t.name }}</div>
             <div class="cell-sub clamp">{{ t.description || '—' }}</div>
@@ -266,6 +326,11 @@ onMounted(async () => {
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 16px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .check input { margin: 0; accent-color: var(--accent); }
+
+.select-col { width: 40px; }
+.row-check { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+.link-btn { border: 0; padding: 0 4px; background: none; font-size: 13px; color: var(--accent-text); }
+.link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 560px) {
   .form-grid { grid-template-columns: 1fr; }
