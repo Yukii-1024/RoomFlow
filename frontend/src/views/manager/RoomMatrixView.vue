@@ -36,15 +36,23 @@ const end = ref(addDays(today(), 7))
 const matrix = ref<RoomStatusMatrix | null>(null)
 const loading = ref(false)
 const failed = ref(false)
+const roomTypeFilter = ref('')
 let generation = 0
 
 type MatrixRow = RoomStatusRow & { byDate: Map<string, RoomStatusDay> }
 
+const roomTypeOptions = computed(() => {
+  const names = new Set((matrix.value?.rooms ?? []).map((room) => room.room_type_name))
+  return [...names].sort()
+})
+
 const rows = computed<MatrixRow[]>(() =>
-  (matrix.value?.rooms ?? []).map((room) => ({
-    ...room,
-    byDate: new Map(room.days.map((day) => [day.date, day])),
-  })),
+  (matrix.value?.rooms ?? [])
+    .filter((room) => !roomTypeFilter.value || room.room_type_name === roomTypeFilter.value)
+    .map((room) => ({
+      ...room,
+      byDate: new Map(room.days.map((day) => [day.date, day])),
+    })),
 )
 
 const nights = computed(() => nightsBetween(start.value, end.value))
@@ -132,13 +140,22 @@ onMounted(async () => {
       </div>
     </div>
 
-    <ul class="legend">
-      <li><i class="dot dot--free" />空闲</li>
-      <li><i class="dot dot--booked" />已订</li>
-      <li><i class="dot dot--checked-in" />在住</li>
-      <li><i class="dot dot--maintenance" />维修</li>
-      <li><i class="dot dot--inactive" />停用</li>
-    </ul>
+    <div class="matrix-tools">
+      <ul class="legend">
+        <li><i class="dot dot--free" />空闲</li>
+        <li><i class="dot dot--booked" />已订</li>
+        <li><i class="dot dot--checked-in" />在住</li>
+        <li><i class="dot dot--maintenance" />维修</li>
+        <li><i class="dot dot--inactive" />停用</li>
+      </ul>
+      <label class="type-filter">
+        <span class="text-xs text-tertiary">房型</span>
+        <select v-model="roomTypeFilter" class="control type-select" aria-label="按房型筛选">
+          <option value="">全部房型</option>
+          <option v-for="name in roomTypeOptions" :key="name" :value="name">{{ name }}</option>
+        </select>
+      </label>
+    </div>
 
     <div v-if="matrix && matrix.unassigned_bookings > 0" class="notice">
       <span>{{ matrix.unassigned_bookings }} 个已确认订单尚未分配房间，暂不出现在矩阵中。</span>
@@ -193,16 +210,26 @@ onMounted(async () => {
 .range-sep { font-size: 13px; color: var(--text-tertiary); }
 .quick { display: flex; gap: 2px; }
 
+.matrix-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
   list-style: none;
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   font-size: 13px;
   color: var(--text-secondary);
 }
+.type-filter { display: flex; align-items: center; gap: 6px; }
+.type-select { width: 176px; padding: 0 8px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .dot--free { border: 1px solid var(--border-strong); }
 .dot--booked { background: var(--accent-soft); border: 1px solid var(--accent); }
