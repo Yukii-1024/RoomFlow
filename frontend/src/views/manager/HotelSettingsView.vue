@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, type HotelStatus } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -97,6 +98,11 @@ const dirty = computed(() => {
   if (!h) return false
   return form.value.name !== h.name || form.value.city !== h.city || form.value.address !== h.address || form.value.description !== h.description ||
     form.value.facilities.length !== h.facilities.length || form.value.facilities.some((facility) => !h.facilities.includes(facility))
+})
+
+onBeforeRouteLeave(() => {
+  if (!dirty.value || saving.value) return true
+  return window.confirm('酒店信息有未保存的修改，确定离开吗？')
 })
 
 onMounted(reload)
