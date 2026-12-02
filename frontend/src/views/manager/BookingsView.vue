@@ -32,10 +32,13 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', label: '已取消' },
 ]
 
-const status = ref<string>(typeof route.query.status === 'string' ? route.query.status : '')
+const q = route.query
+const status = ref<string>(typeof q.status === 'string' ? q.status : '')
 const keyword = ref('')
-const checkInFrom = ref('')
-const checkInTo = ref('')
+const checkInFrom = ref(typeof q.check_in_from === 'string' ? q.check_in_from : '')
+const checkInTo = ref(typeof q.check_in_to === 'string' ? q.check_in_to : '')
+const checkOutFrom = ref(typeof q.check_out_from === 'string' ? q.check_out_from : '')
+const checkOutTo = ref(typeof q.check_out_to === 'string' ? q.check_out_to : '')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
@@ -51,6 +54,8 @@ async function load() {
       booking_no: keyword.value.trim() || undefined,
       check_in_from: checkInFrom.value || undefined,
       check_in_to: checkInTo.value || undefined,
+      check_out_from: checkOutFrom.value || undefined,
+      check_out_to: checkOutTo.value || undefined,
       page: page.value,
       page_size: pageSize,
     })
@@ -63,8 +68,19 @@ async function load() {
   }
 }
 
+function syncQuery() {
+  const query: Record<string, string> = {}
+  if (status.value) query.status = status.value
+  if (checkInFrom.value) query.check_in_from = checkInFrom.value
+  if (checkInTo.value) query.check_in_to = checkInTo.value
+  if (checkOutFrom.value) query.check_out_from = checkOutFrom.value
+  if (checkOutTo.value) query.check_out_to = checkOutTo.value
+  router.replace({ query })
+}
+
 function search() {
   page.value = 1
+  syncQuery()
   load()
 }
 
@@ -72,6 +88,8 @@ function clearFilters() {
   keyword.value = ''
   checkInFrom.value = ''
   checkInTo.value = ''
+  checkOutFrom.value = ''
+  checkOutTo.value = ''
   search()
 }
 
@@ -129,8 +147,8 @@ async function exportCSV() {
 
 watch(status, () => {
   page.value = 1
-  // 同步到 URL，概览页的"查看待入住"链接能保持筛选
-  router.replace({ query: status.value ? { status: status.value } : {} })
+  // 同步到 URL，概览页的"查看全部"链接能保持筛选
+  syncQuery()
   load()
 })
 
@@ -233,8 +251,14 @@ onMounted(async () => {
             <span class="text-xs text-tertiary">至</span>
             <input v-model="checkInTo" type="date" class="control date-input" :min="checkInFrom || undefined" aria-label="入住日期止" />
           </label>
+          <label class="date-range">
+            <span class="text-xs text-tertiary">退房</span>
+            <input v-model="checkOutFrom" type="date" class="control date-input" aria-label="退房日期起" />
+            <span class="text-xs text-tertiary">至</span>
+            <input v-model="checkOutTo" type="date" class="control date-input" :min="checkOutFrom || undefined" aria-label="退房日期止" />
+          </label>
           <Button type="submit">查询</Button>
-          <button v-if="keyword || checkInFrom || checkInTo" type="button" class="link-btn" @click="clearFilters">清除</button>
+          <button v-if="keyword || checkInFrom || checkInTo || checkOutFrom || checkOutTo" type="button" class="link-btn" @click="clearFilters">清除</button>
         </form>
         <span class="text-sm text-tertiary num">共 {{ total }} 条</span>
       </div>

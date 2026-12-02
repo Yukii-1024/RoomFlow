@@ -190,7 +190,7 @@ onMounted(async () => {
         <section>
           <div class="section-title">
             <h2>待入住 <span class="section-count num">{{ arrivalsTotal }}</span></h2>
-            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'confirmed' } }" class="text-sm">查看全部</RouterLink>
+            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'confirmed', check_in_from: today(), check_in_to: today() } }" class="text-sm">查看全部</RouterLink>
           </div>
           <p v-if="arrivals.length === 0" class="list-empty">今天没有待入住订单</p>
           <div v-else class="table-wrap">
@@ -217,7 +217,7 @@ onMounted(async () => {
         <section>
           <div class="section-title">
             <h2>待退房 <span class="section-count num">{{ departuresTotal }}</span></h2>
-            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'checked_in' } }" class="text-sm">查看全部</RouterLink>
+            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'checked_in', check_out_from: today(), check_out_to: today() } }" class="text-sm">查看全部</RouterLink>
           </div>
           <p v-if="departures.length === 0" class="list-empty">今天没有待退房订单</p>
           <div v-else class="table-wrap">
