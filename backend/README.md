@@ -105,6 +105,9 @@ api/openapi.yaml       OpenAPI 3.1 contract
   (`existing.check_in < requested.check_out AND existing.check_out > requested.check_in`).
 - Booking creation locks the room-type row with `SELECT ... FOR UPDATE`
   before checking inventory, so concurrent requests cannot oversell.
+- Customers may cancel a `confirmed` booking only before its check-in date;
+  on or after that date the API returns `409 CANCEL_WINDOW_CLOSED`. Managers
+  are not limited by this window.
 - No additional fees are implemented; quote `fees` is always `0.00`.
 
 ## Eino Agent

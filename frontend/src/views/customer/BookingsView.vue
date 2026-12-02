@@ -10,7 +10,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import Loading from '@/components/ui/Loading.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Modal from '@/components/ui/Modal.vue'
-import { formatMoney } from '@/utils/format'
+import { formatMoney, today } from '@/utils/format'
 import { BOOKING_STATUS } from '@/utils/status'
 import { reportError } from '@/utils/error'
 import { toast } from '@/components/ui/toast'
@@ -109,7 +109,8 @@ onMounted(load)
             <td>
               <div class="actions">
                 <Button variant="ghost" size="sm" :to="{ name: 'booking-detail', params: { bookingId: b.id } }">详情</Button>
-                <Button v-if="b.status === 'confirmed'" variant="danger" size="sm" @click="cancelTarget = b">取消</Button>
+                <Button v-if="b.status === 'confirmed' && b.check_in > today()" variant="danger" size="sm" @click="cancelTarget = b">取消</Button>
+                <span v-else-if="b.status === 'confirmed'" class="text-xs text-tertiary">入住当天不可取消</span>
               </div>
             </td>
           </tr>

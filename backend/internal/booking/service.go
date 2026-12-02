@@ -115,6 +115,10 @@ func (s *Service) Cancel(ctx context.Context, bookingID, userID int64, role stri
 	if err := s.authorize(ctx, b, userID, role); err != nil {
 		return Booking{}, err
 	}
+	// 顾客只能在入住日之前取消；入住当天及之后需联系酒店。管理者不受此限制。
+	if role == "customer" && b.Status == "confirmed" && !b.CheckIn.After(httpx.Today()) {
+		return Booking{}, httpx.Conflict("CANCEL_WINDOW_CLOSED", "入住当天及之后不可取消，请联系酒店")
+	}
 	cancelled, err := s.repo.Cancel(ctx, bookingID)
 	if errors.Is(err, ErrInvalidStatus) {
 		return Booking{}, httpx.Conflict("INVALID_BOOKING_STATUS", "当前订单状态不可取消")

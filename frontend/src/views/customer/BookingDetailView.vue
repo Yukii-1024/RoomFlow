@@ -7,7 +7,7 @@ import Button from '@/components/ui/Button.vue'
 import Tag from '@/components/ui/Tag.vue'
 import Loading from '@/components/ui/Loading.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { formatDateTime, formatMoney } from '@/utils/format'
+import { formatDateTime, formatMoney, today } from '@/utils/format'
 import { BOOKING_STATUS } from '@/utils/status'
 import { reportError } from '@/utils/error'
 import { toast } from '@/components/ui/toast'
@@ -18,7 +18,7 @@ const loading = ref(true)
 const cancelling = ref(false)
 
 const id = computed(() => Number(route.params.bookingId))
-const canCancel = computed(() => booking.value?.status === 'confirmed')
+const canCancel = computed(() => booking.value?.status === 'confirmed' && booking.value.check_in > today())
 
 async function load() {
   loading.value = true
@@ -70,6 +70,7 @@ onMounted(load)
           <p class="desc">创建于 {{ formatDateTime(booking.created_at) }}</p>
         </div>
         <Button v-if="canCancel" variant="danger" :disabled="cancelling" @click="cancel">取消预订</Button>
+        <span v-else-if="booking.status === 'confirmed'" class="text-xs text-tertiary">入住当天及之后不可取消</span>
       </div>
 
       <div class="detail-grid">
