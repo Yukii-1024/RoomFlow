@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { CalendarX2 } from 'lucide-vue-next'
 import { api, type Booking } from '@/api'
@@ -10,11 +10,21 @@ import Pagination from '@/components/ui/Pagination.vue'
 import Loading from '@/components/ui/Loading.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Modal from '@/components/ui/Modal.vue'
+import Segmented from '@/components/ui/Segmented.vue'
 import { formatMoney, today } from '@/utils/format'
 import { BOOKING_STATUS } from '@/utils/status'
 import { reportError } from '@/utils/error'
 import { toast } from '@/components/ui/toast'
 
+const STATUS_OPTIONS = [
+  { value: '', label: '全部' },
+  { value: 'confirmed', label: '已确认' },
+  { value: 'checked_in', label: '已入住' },
+  { value: 'checked_out', label: '已退房' },
+  { value: 'cancelled', label: '已取消' },
+]
+
+const status = ref('')
 const bookings = ref<Booking[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -27,7 +37,7 @@ const cancelling = ref(false)
 async function load() {
   loading.value = true
   try {
-    const res = await api.listMyBookings({ page: page.value, page_size: pageSize })
+    const res = await api.listMyBookings({ status: status.value || undefined, page: page.value, page_size: pageSize })
     bookings.value = res.items
     total.value = res.total
   } catch (e) {
@@ -57,6 +67,11 @@ function onPageChange(p: number) {
   load()
 }
 
+watch(status, () => {
+  page.value = 1
+  load()
+})
+
 onMounted(load)
 </script>
 
@@ -70,16 +85,23 @@ onMounted(load)
       <Button variant="primary" size="sm" to="/">查找酒店</Button>
     </div>
 
+    <div class="toolbar">
+      <Segmented v-model="status" :options="STATUS_OPTIONS" label="订单状态" />
+      <span class="text-sm text-secondary">共 <span class="num">{{ total }}</span> 条预订</span>
+    </div>
+
     <div v-if="loading"><Loading /></div>
-    <EmptyState v-else-if="bookings.length === 0" title="还没有预订" description="选择日期和房型，完成第一次预订。" :icon="CalendarX2">
-      <Button variant="primary" size="sm" to="/">去找酒店</Button>
+    <EmptyState
+      v-else-if="bookings.length === 0"
+      :title="status ? '没有该状态的预订' : '还没有预订'"
+      :description="status ? '换一个状态试试。' : '选择日期和房型，完成第一次预订。'"
+      :icon="CalendarX2"
+    >
+      <Button v-if="status" size="sm" @click="status = ''">查看全部</Button>
+      <Button v-else variant="primary" size="sm" to="/">去找酒店</Button>
     </EmptyState>
 
     <template v-else>
-      <div class="toolbar">
-        <span class="text-sm text-secondary">共 <span class="num">{{ total }}</span> 条预订</span>
-        <span class="text-xs text-tertiary">订单号、入住与退房日期可直接选中复制</span>
-      </div>
 
       <div class="table-wrap">
         <Table>
