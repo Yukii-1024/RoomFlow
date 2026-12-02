@@ -34,6 +34,8 @@ const STATUS_OPTIONS = [
 
 const status = ref<string>(typeof route.query.status === 'string' ? route.query.status : '')
 const keyword = ref('')
+const checkInFrom = ref('')
+const checkInTo = ref('')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
@@ -47,6 +49,8 @@ async function load() {
       hotel_id: hotelId(),
       status: status.value || undefined,
       booking_no: keyword.value.trim() || undefined,
+      check_in_from: checkInFrom.value || undefined,
+      check_in_to: checkInTo.value || undefined,
       page: page.value,
       page_size: pageSize,
     })
@@ -62,6 +66,13 @@ async function load() {
 function search() {
   page.value = 1
   load()
+}
+
+function clearFilters() {
+  keyword.value = ''
+  checkInFrom.value = ''
+  checkInTo.value = ''
+  search()
 }
 
 watch(status, () => {
@@ -162,8 +173,15 @@ onMounted(async () => {
       <Segmented v-model="status" :options="STATUS_OPTIONS" label="订单状态" />
       <div class="search">
         <form class="search-form" role="search" @submit.prevent="search">
-          <input v-model="keyword" type="search" class="control" placeholder="订单号" aria-label="按订单号查找" />
+          <input v-model="keyword" type="search" class="control search-no" placeholder="订单号" aria-label="按订单号查找" />
+          <label class="date-range">
+            <span class="text-xs text-tertiary">入住</span>
+            <input v-model="checkInFrom" type="date" class="control date-input" aria-label="入住日期起" />
+            <span class="text-xs text-tertiary">至</span>
+            <input v-model="checkInTo" type="date" class="control date-input" :min="checkInFrom || undefined" aria-label="入住日期止" />
+          </label>
           <Button type="submit">查询</Button>
+          <button v-if="keyword || checkInFrom || checkInTo" type="button" class="link-btn" @click="clearFilters">清除</button>
         </form>
         <span class="text-sm text-tertiary num">共 {{ total }} 条</span>
       </div>
@@ -250,7 +268,11 @@ onMounted(async () => {
 <style scoped>
 .toolbar { margin-bottom: 16px; }
 .search { display: flex; align-items: center; gap: 16px; }
-.search-form { display: flex; align-items: center; gap: 6px; }
-.search-form .control { width: 200px; }
+.search-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.search-no { width: 160px; }
+.date-range { display: flex; align-items: center; gap: 4px; }
+.date-input { width: 136px; padding: 0 6px; }
+.link-btn { border: 0; padding: 0 4px; background: none; font-size: 13px; color: var(--accent-text); }
+.link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 .actions { justify-content: flex-end; gap: 6px; }
 </style>
