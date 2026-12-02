@@ -234,6 +234,9 @@ async function submitCheckIn() {
   }
 }
 
+// ---- 详情 ----
+const detail = ref<Booking | null>(null)
+
 // ---- 退房 ----
 const checkOutTarget = ref<Booking | null>(null)
 const checkOutBusy = ref(false)
@@ -313,7 +316,7 @@ onMounted(async () => {
         </template>
         <tr v-for="b in bookings" :key="b.id">
           <td>
-            <div class="mono">{{ b.booking_no }}</div>
+            <button type="button" class="link-btn mono" @click="detail = b">{{ b.booking_no }}</button>
             <div class="cell-sub">{{ formatDateTime(b.created_at) }}</div>
           </td>
           <td>
@@ -339,6 +342,27 @@ onMounted(async () => {
       </Table>
     </div>
     <Pagination v-if="!loading" :page="page" :page-size="pageSize" :total="total" @change="onPageChange" />
+
+    <!-- 详情 -->
+    <Modal :open="!!detail" title="订单详情" width="440px" @close="detail = null">
+      <dl v-if="detail" class="dl dl--compact">
+        <dt>订单</dt><dd class="mono">{{ detail.booking_no }}</dd>
+        <dt>状态</dt><dd><Tag :tone="BOOKING_STATUS[detail.status].tone" dot>{{ BOOKING_STATUS[detail.status].label }}</Tag></dd>
+        <dt>客人</dt><dd>{{ detail.contact_name }} · {{ detail.contact_phone }}</dd>
+        <dt>房型</dt><dd>{{ detail.room_type_name }}<template v-if="detail.room_no"> · {{ detail.room_no }} 房</template></dd>
+        <dt>入住</dt><dd class="num">{{ detail.check_in }} → {{ detail.check_out }} · {{ detail.nights }} 晚</dd>
+        <dt>人数</dt><dd>{{ detail.guests }} 位</dd>
+        <dt>金额</dt><dd class="num">{{ formatMoney(detail.total_amount) }}</dd>
+        <dt>特殊要求</dt><dd>{{ detail.special_requests || '—' }}</dd>
+        <dt>创建</dt><dd class="num">{{ formatDateTime(detail.created_at) }}</dd>
+        <template v-if="detail.checked_in_at"><dt>入住时间</dt><dd class="num">{{ formatDateTime(detail.checked_in_at) }}</dd></template>
+        <template v-if="detail.checked_out_at"><dt>退房时间</dt><dd class="num">{{ formatDateTime(detail.checked_out_at) }}</dd></template>
+        <template v-if="detail.cancelled_at"><dt>取消时间</dt><dd class="num">{{ formatDateTime(detail.cancelled_at) }}</dd></template>
+      </dl>
+      <template #footer>
+        <Button @click="detail = null">关闭</Button>
+      </template>
+    </Modal>
 
     <!-- 入住 -->
     <Modal :open="checkInOpen" title="办理入住" width="440px" :close-on-backdrop="!checkInBusy" @close="checkInOpen = false">
