@@ -40,6 +40,11 @@ const visibleTypes = computed(() => roomTypes.value.filter((t) => availMap.value
 
 const guestsOptions = [1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `${n} 位` }))
 
+/** 按当前晚数估算房型总价；最终以下单窗口的实时报价为准。 */
+function totalPrice(basePrice: string): number {
+  return Number(basePrice) * nights.value
+}
+
 function targetValue(e: Event): string {
   return (e.target as HTMLInputElement | HTMLSelectElement).value
 }
@@ -198,7 +203,7 @@ onMounted(async () => {
                 <span class="price-num num">{{ formatMoney(rt.base_price) }}</span>
                 <span class="text-xs text-secondary">/ 晚</span>
               </div>
-              <div class="text-xs text-tertiary num">{{ nights }} 晚</div>
+              <div class="text-xs text-tertiary num">{{ nights }} 晚 · 共 {{ formatMoney(totalPrice(rt.base_price)) }}</div>
             </div>
             <div class="room-action">
               <Button variant="primary" size="sm" @click="openBooking(rt)">预订</Button>
