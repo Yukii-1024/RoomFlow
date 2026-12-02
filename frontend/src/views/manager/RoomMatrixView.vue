@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { api, type RoomDayState, type RoomStatusDay, type RoomStatusMatrix, type RoomStatusRow } from '@/api'
+import { api, type Booking, type RoomDayState, type RoomStatusDay, type RoomStatusMatrix, type RoomStatusRow } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Loading from '@/components/ui/Loading.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { addDays, nightsBetween, parseDate, today } from '@/utils/format'
-import { ROOM_STATUS } from '@/utils/status'
+import Modal from '@/components/ui/Modal.vue'
+import Tag from '@/components/ui/Tag.vue'
+import { addDays, formatMoney, nightsBetween, parseDate, today } from '@/utils/format'
+import { BOOKING_STATUS, ROOM_STATUS } from '@/utils/status'
 import { reportError } from '@/utils/error'
 import { useManagedHotels } from './useManagedHotels'
 
@@ -105,6 +107,29 @@ async function load() {
   }
 }
 
+const detail = ref<Booking | null>(null)
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+
+function isOrdered(day?: RoomStatusDay): boolean {
+  return day?.state === 'booked' || day?.state === 'checked_in'
+}
+
+async function openDay(day?: RoomStatusDay) {
+  if (!day?.booking_id) return
+  detailOpen.value = true
+  detailLoading.value = true
+  detail.value = null
+  try {
+    detail.value = await api.getBooking(day.booking_id)
+  } catch (e) {
+    reportError(e, '加载订单失败')
+    detailOpen.value = false
+  } finally {
+    detailLoading.value = false
+  }
+}
+
 const roomsPath = computed(() => ({ name: 'manager-rooms', params: { hotelId: props.hotelId } }))
 const bookingsPath = computed(() => ({
   name: 'manager-bookings',
@@ -192,8 +217,12 @@ onMounted(async () => {
               v-for="date in matrix.dates"
               :key="date"
               class="day"
-              :class="STATE_CLASS[room.byDate.get(date)?.state ?? 'free']"
+              :class="[STATE_CLASS[room.byDate.get(date)?.state ?? 'free'], { 'day--link': isOrdered(room.byDate.get(date)) }]"
               :title="cellTitle(date, room.byDate.get(date))"
+              :role="isOrdered(room.byDate.get(date)) ? 'button' : undefined"
+              :tabindex="isOrdered(room.byDate.get(date)) ? 0 : undefined"
+              @click="openDay(room.byDate.get(date))"
+              @keydown.enter="openDay(room.byDate.get(date))"
             >
               {{ STATE_LABEL[room.byDate.get(date)?.state ?? 'free'] }}
             </td>
@@ -201,6 +230,24 @@ onMounted(async () => {
         </tbody>
       </table>
     </div>
+
+    <Modal :open="detailOpen" title="订单摘要" width="440px" @close="detailOpen = false">
+      <div v-if="detailLoading"><Loading text="加载订单…" :size="14" /></div>
+      <dl v-else-if="detail" class="dl dl--compact">
+        <dt>订单</dt><dd class="mono">{{ detail.booking_no }}</dd>
+        <dt>状态</dt><dd><Tag :tone="BOOKING_STATUS[detail.status].tone" dot>{{ BOOKING_STATUS[detail.status].label }}</Tag></dd>
+        <dt>客人</dt><dd>{{ detail.contact_name }}<span class="text-secondary"> · {{ detail.contact_phone }}</span></dd>
+        <dt>房型</dt><dd>{{ detail.room_type_name }}<template v-if="detail.room_no"> · {{ detail.room_no }} 房</template></dd>
+        <dt>入住</dt><dd class="num">{{ detail.check_in }} → {{ detail.check_out }} · {{ detail.nights }} 晚</dd>
+        <dt>人数</dt><dd>{{ detail.guests }} 位</dd>
+        <dt>金额</dt><dd class="num">{{ formatMoney(detail.total_amount) }}</dd>
+        <dt>特殊要求</dt><dd>{{ detail.special_requests || '—' }}</dd>
+      </dl>
+      <template #footer>
+        <Button @click="detailOpen = false">关闭</Button>
+        <Button variant="primary" :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId } }">去订单页</Button>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -312,6 +359,7 @@ thead .room-col { z-index: 2; background: var(--surface); }
   color: var(--text-secondary);
   background: transparent;
 }
+.day--link:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .day--booked { background: var(--accent-soft); color: var(--accent-text); }
 .day--checked-in { background: var(--success-soft); color: var(--success); }
 .day--maintenance { background: var(--warning-soft); color: var(--warning); }
