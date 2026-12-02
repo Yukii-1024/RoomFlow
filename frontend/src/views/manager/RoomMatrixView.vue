@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, type Booking, type RoomDayState, type RoomStatusDay, type RoomStatusMatrix, type RoomStatusRow } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Loading from '@/components/ui/Loading.vue'
@@ -33,8 +34,17 @@ const STATE_CLASS: Record<RoomDayState, string> = {
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
-const start = ref(today())
-const end = ref(addDays(today(), 7))
+const route = useRoute()
+const router = useRouter()
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+function queryDate(key: string, fallback: string): string {
+  const v = route.query[key]
+  return typeof v === 'string' && DATE_RE.test(v) ? v : fallback
+}
+
+const start = ref(queryDate('start_date', today()))
+const end = ref(queryDate('end_date', addDays(today(), 7)))
 const matrix = ref<RoomStatusMatrix | null>(null)
 const loading = ref(false)
 const failed = ref(false)
@@ -91,6 +101,7 @@ async function load() {
     failed.value = true
     return
   }
+  router.replace({ query: { start_date: start.value, end_date: end.value } })
   loading.value = true
   try {
     const result = await api.roomStatusMatrix(hotelId(), start.value, end.value)
