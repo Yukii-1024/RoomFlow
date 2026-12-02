@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Plus, Wrench } from 'lucide-vue-next'
 import { api, type Room, type RoomStatus, type RoomType } from '@/api'
 import Button from '@/components/ui/Button.vue'
@@ -37,6 +37,44 @@ const counts = computed(() => {
   for (const r of rooms.value) c[r.status]++
   return c
 })
+
+// ---- 批量状态 ----
+const selected = ref<number[]>([])
+const batchBusy = ref(false)
+
+const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every((r) => selected.value.includes(r.id)))
+
+function toggleAll() {
+  if (allSelected.value) {
+    selected.value = selected.value.filter((id) => !filtered.value.some((r) => r.id === id))
+  } else {
+    selected.value = [...new Set([...selected.value, ...filtered.value.map((r) => r.id)])]
+  }
+}
+
+function toggleOne(id: number) {
+  selected.value = selected.value.includes(id)
+    ? selected.value.filter((x) => x !== id)
+    : [...selected.value, id]
+}
+
+async function batchStatus(status: RoomStatus) {
+  if (selected.value.length === 0 || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    await Promise.all(selected.value.map((id) => api.setRoomStatus(id, status, '')))
+    toast.success(`已更新 ${selected.value.length} 间客房`)
+    selected.value = []
+    await load()
+  } catch (e) {
+    reportError(e, '批量更新失败')
+    await load()
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+watch(typeFilter, () => { selected.value = [] })
 
 async function load() {
   loading.value = true
@@ -167,7 +205,15 @@ onMounted(async () => {
     </p>
 
     <div class="toolbar">
-      <Select v-model="typeFilter" :options="typeOptions" style="width: 180px" />
+      <div class="row wrap">
+        <Select v-model="typeFilter" :options="typeOptions" style="width: 180px" />
+        <template v-if="selected.length">
+          <span class="text-sm text-secondary">已选 <span class="num">{{ selected.length }}</span> 间</span>
+          <Button size="sm" :disabled="batchBusy" @click="batchStatus('maintenance')">设为维修</Button>
+          <Button size="sm" :disabled="batchBusy" @click="batchStatus('active')">设为可运营</Button>
+          <button type="button" class="link-btn" @click="selected = []">清除</button>
+        </template>
+      </div>
       <span class="text-sm text-tertiary num">显示 {{ filtered.length }} 间</span>
     </div>
 
@@ -183,6 +229,16 @@ onMounted(async () => {
       <Table>
         <template #head>
           <tr>
+            <th class="select-col">
+              <input
+                type="checkbox"
+                class="check"
+                :checked="allSelected"
+                :indeterminate="selected.length > 0 && !allSelected"
+                aria-label="全选当前列表"
+                @change="toggleAll"
+              />
+            </th>
             <th>房号</th>
             <th>房型</th>
             <th>运营状态</th>
@@ -191,6 +247,15 @@ onMounted(async () => {
           </tr>
         </template>
         <tr v-for="r in filtered" :key="r.id">
+          <td class="select-col">
+            <input
+              type="checkbox"
+              class="check"
+              :checked="selected.includes(r.id)"
+              :aria-label="`选择 ${r.room_no}`"
+              @change="toggleOne(r.id)"
+            />
+          </td>
           <td><span class="cell-main num">{{ r.room_no }}</span></td>
           <td>{{ r.room_type_name }}</td>
           <td><Tag :tone="ROOM_STATUS[r.status].tone" dot>{{ ROOM_STATUS[r.status].label }}</Tag></td>
@@ -249,4 +314,8 @@ onMounted(async () => {
 .count-sep { margin: 0 6px; color: var(--text-tertiary); }
 .toolbar { margin-bottom: 12px; }
 .actions { justify-content: flex-end; gap: 6px; }
+.select-col { width: 40px; }
+.check { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+.link-btn { border: 0; padding: 0 4px; background: none; font-size: 13px; color: var(--accent-text); }
+.link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 </style>
