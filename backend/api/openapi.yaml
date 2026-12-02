@@ -723,7 +723,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: 状态不允许入住或没有可用房间
+          description: 状态不允许入住（INVALID_BOOKING_STATUS）、未到入住日期（CHECK_IN_TOO_EARLY）或没有可用房间
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

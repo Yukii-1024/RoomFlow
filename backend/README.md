@@ -123,6 +123,8 @@ api/openapi.yaml       OpenAPI 3.1 contract
 - Customers may cancel a `confirmed` booking only before its check-in date;
   on or after that date the API returns `409 CANCEL_WINDOW_CLOSED`. Managers
   are not limited by this window.
+- Check-in is allowed only on or after the booking's check-in date; earlier
+  attempts return `409 CHECK_IN_TOO_EARLY`.
 - No additional fees are implemented; quote `fees` is always `0.00`.
 
 ## Eino Agent

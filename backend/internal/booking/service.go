@@ -154,6 +154,9 @@ func (s *Service) CheckIn(ctx context.Context, bookingID, userID int64, roomID *
 	if b.Status != "confirmed" {
 		return Booking{}, httpx.Conflict("INVALID_BOOKING_STATUS", "当前订单状态不可入住")
 	}
+	if b.CheckIn.After(httpx.Today()) {
+		return Booking{}, httpx.Conflict("CHECK_IN_TOO_EARLY", "未到入住日期，无法办理入住")
+	}
 	if roomID != nil && *roomID <= 0 {
 		return Booking{}, httpx.BadRequest("房间 ID 无效")
 	}
