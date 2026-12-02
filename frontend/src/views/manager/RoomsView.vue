@@ -26,7 +26,7 @@ const loading = ref(true)
 const typeFilter = ref<string>('')
 const typeOptions = computed(() => [
   { value: '', label: '全部房型' },
-  ...roomTypes.value.map((t) => ({ value: String(t.id), label: t.name })),
+  ...roomTypes.value.map((t) => ({ value: String(t.id), label: `${t.name}${t.status === 'inactive' ? '（已停用）' : ''}` })),
 ])
 const filtered = computed(() =>
   typeFilter.value ? rooms.value.filter((r) => String(r.room_type_id) === typeFilter.value) : rooms.value,
@@ -41,7 +41,7 @@ const counts = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const [r, t] = await Promise.all([api.listRooms(hotelId()), api.listRoomTypes(hotelId())])
+    const [r, t] = await Promise.all([api.listRooms(hotelId()), api.listManagedRoomTypes(hotelId())])
     rooms.value = r.items
     roomTypes.value = t.items
   } catch (e) {
@@ -151,17 +151,29 @@ onMounted(async () => {
     <div class="page-header">
       <div>
         <h1>客房</h1>
-        <p class="desc">{{ hotel?.name }} · 共 {{ rooms.length }} 间 · 可运营 {{ counts.active }} · 维修 {{ counts.maintenance }} · 停用 {{ counts.inactive }}</p>
+        <p class="desc">
+          {{ hotel?.name }} · 共 {{ rooms.length }} 间
+          <span class="count-sep">·</span>可运营 <span class="num">{{ counts.active }}</span>
+          <span class="count-sep">·</span>维修 <span class="num">{{ counts.maintenance }}</span>
+          <span class="count-sep">·</span>停用 <span class="num">{{ counts.inactive }}</span>
+        </p>
       </div>
-      <div class="row">
-        <Select v-model="typeFilter" :options="typeOptions" style="width: 160px" />
-        <Button variant="primary" @click="openCreate"><Plus :size="14" />添加客房</Button>
-      </div>
+      <Button variant="primary" :disabled="loading || roomTypes.length === 0" @click="openCreate"><Plus :size="14" />添加客房</Button>
     </div>
 
-    <div v-if="loading"><Loading /></div>
+    <p class="hint text-secondary text-sm">
+      只有启用房型下的可运营客房可接受预订。准备完成后，
+      <RouterLink :to="{ name: 'manager-hotel', params: { hotelId: props.hotelId } }">前往酒店设置保存信息并上架</RouterLink>。
+    </p>
+
+    <div class="toolbar">
+      <Select v-model="typeFilter" :options="typeOptions" style="width: 180px" />
+      <span class="text-sm text-tertiary num">显示 {{ filtered.length }} 间</span>
+    </div>
+
+    <div v-if="loading"><Loading text="正在加载客房…" /></div>
     <EmptyState v-else-if="roomTypes.length === 0" title="请先创建房型" description="客房必须归属于一个房型。">
-      <RouterLink :to="{ name: 'manager-room-types', params: { hotelId } }"><Button variant="primary" size="sm">去创建房型</Button></RouterLink>
+      <Button variant="primary" size="sm" :to="{ name: 'manager-room-types', params: { hotelId: props.hotelId } }">去创建房型</Button>
     </EmptyState>
     <EmptyState v-else-if="filtered.length === 0" title="没有客房" description="添加客房后才能接受预订。">
       <Button variant="primary" size="sm" @click="openCreate">添加客房</Button>
@@ -179,12 +191,12 @@ onMounted(async () => {
           </tr>
         </template>
         <tr v-for="r in filtered" :key="r.id">
-          <td><strong class="num">{{ r.room_no }}</strong></td>
+          <td><span class="cell-main num">{{ r.room_no }}</span></td>
           <td>{{ r.room_type_name }}</td>
           <td><Tag :tone="ROOM_STATUS[r.status].tone" dot>{{ ROOM_STATUS[r.status].label }}</Tag></td>
           <td class="text-secondary">{{ r.status_reason || '—' }}</td>
           <td class="text-right">
-            <div class="row" style="justify-content: flex-end; gap: 6px">
+            <div class="row actions">
               <Button size="sm" @click="openStatus(r)"><Wrench :size="13" />{{ r.status === 'active' ? '设为维修' : '恢复' }}</Button>
               <Button size="sm" variant="ghost" @click="openEdit(r)">编辑</Button>
               <Button size="sm" variant="ghost" @click="deleteTarget = r">删除</Button>
@@ -196,9 +208,9 @@ onMounted(async () => {
 
     <!-- 新建 / 编辑 -->
     <Modal :open="editOpen" :title="editing ? '编辑客房' : '添加客房'" width="420px" :close-on-backdrop="!saving" @close="editOpen = false">
-      <div class="col" style="gap: 12px">
+      <div class="col" style="gap: 14px">
         <Input v-model="form.room_no" label="房号" required :maxlength="32" placeholder="例如：801" />
-        <Select v-model="form.room_type_id" label="所属房型" required :options="roomTypes.map((t) => ({ value: String(t.id), label: t.name }))" />
+        <Select v-model="form.room_type_id" label="所属房型" required :options="typeOptions.slice(1)" />
       </div>
       <template #footer>
         <Button :disabled="saving" @click="editOpen = false">取消</Button>
@@ -208,7 +220,7 @@ onMounted(async () => {
 
     <!-- 状态 -->
     <Modal :open="statusOpen" title="设置运营状态" width="420px" :close-on-backdrop="!statusBusy" @close="statusOpen = false">
-      <div class="col" style="gap: 12px">
+      <div class="col" style="gap: 14px">
         <p class="text-sm">客房 <strong class="num">{{ statusTarget?.room_no }}</strong></p>
         <Select v-model="statusValue" label="状态" :options="STATUS_OPTIONS" />
         <Input v-if="statusValue !== 'active'" v-model="statusReason" label="原因" :maxlength="255" placeholder="例如：空调故障" />
@@ -233,5 +245,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.hint { margin-bottom: 16px; }
+.count-sep { margin: 0 6px; color: var(--text-tertiary); }
+.toolbar { margin-bottom: 12px; }
+.actions { justify-content: flex-end; gap: 6px; }
 </style>

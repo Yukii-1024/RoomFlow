@@ -77,12 +77,12 @@ func scanRoom(row pgx.Row) (Room, error) {
 	return rm, nil
 }
 
-func (r *Repository) ListTypes(ctx context.Context, hotelID int64) ([]RoomType, error) {
+func (r *Repository) ListTypes(ctx context.Context, hotelID int64, publicOnly bool) ([]RoomType, error) {
 	rows, err := r.db.Query(ctx,
 		`SELECT `+roomTypeColumns+`
 		 FROM room_types
-		 WHERE hotel_id = $1 AND status = 'active'
-		 ORDER BY id`, hotelID)
+		 WHERE hotel_id = $1 AND (NOT $2::boolean OR status = 'active')
+		 ORDER BY id`, hotelID, publicOnly)
 	if err != nil {
 		return nil, err
 	}

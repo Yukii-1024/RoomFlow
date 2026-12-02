@@ -65,17 +65,22 @@ onMounted(load)
     <div class="page-header">
       <div>
         <h1>我的预订</h1>
-        <p class="desc">查看本人预订，未入住的订单可以取消。</p>
+        <p class="desc">查看本人预订，已确认的订单可以取消。</p>
       </div>
-      <RouterLink to="/"><Button variant="primary" size="sm">查找酒店</Button></RouterLink>
+      <Button variant="primary" size="sm" to="/">查找酒店</Button>
     </div>
 
     <div v-if="loading"><Loading /></div>
     <EmptyState v-else-if="bookings.length === 0" title="还没有预订" description="选择日期和房型，完成第一次预订。" :icon="CalendarX2">
-      <RouterLink to="/"><Button variant="primary" size="sm">去找酒店</Button></RouterLink>
+      <Button variant="primary" size="sm" to="/">去找酒店</Button>
     </EmptyState>
 
     <template v-else>
+      <div class="toolbar">
+        <span class="text-sm text-secondary">共 <span class="num">{{ total }}</span> 条预订</span>
+        <span class="text-xs text-tertiary">订单号、入住与退房日期可直接选中复制</span>
+      </div>
+
       <div class="table-wrap">
         <Table>
           <template #head>
@@ -84,7 +89,7 @@ onMounted(load)
               <th>酒店 / 房型</th>
               <th>入住</th>
               <th>退房</th>
-              <th>金额</th>
+              <th class="text-right">金额</th>
               <th>状态</th>
               <th class="text-right">操作</th>
             </tr>
@@ -99,10 +104,13 @@ onMounted(load)
             </td>
             <td class="num">{{ b.check_in }}</td>
             <td class="num">{{ b.check_out }}</td>
-            <td class="num">{{ formatMoney(b.total_amount) }}</td>
+            <td class="num text-right">{{ formatMoney(b.total_amount) }}</td>
             <td><Tag :tone="BOOKING_STATUS[b.status].tone" dot>{{ BOOKING_STATUS[b.status].label }}</Tag></td>
-            <td class="text-right">
-              <Button v-if="b.status === 'confirmed'" variant="danger" size="sm" @click="cancelTarget = b">取消</Button>
+            <td>
+              <div class="actions">
+                <Button variant="ghost" size="sm" :to="{ name: 'booking-detail', params: { bookingId: b.id } }">详情</Button>
+                <Button v-if="b.status === 'confirmed'" variant="danger" size="sm" @click="cancelTarget = b">取消</Button>
+              </div>
             </td>
           </tr>
         </Table>
@@ -112,7 +120,7 @@ onMounted(load)
 
     <Modal :open="!!cancelTarget" title="取消预订" width="400px" @close="cancelTarget = null">
       <p>确认取消订单 <strong class="mono">{{ cancelTarget?.booking_no }}</strong>？</p>
-      <p class="text-secondary text-sm" style="margin-top: 8px">{{ cancelTarget?.hotel_name }} · {{ cancelTarget?.check_in }} 至 {{ cancelTarget?.check_out }}。取消后库存会立即释放，此操作不可撤销。</p>
+      <p class="cancel-note">{{ cancelTarget?.hotel_name }} · {{ cancelTarget?.check_in }} 至 {{ cancelTarget?.check_out }}。取消后库存会立即释放，此操作不可撤销。</p>
       <template #footer>
         <Button :disabled="cancelling" @click="cancelTarget = null">再想想</Button>
         <Button variant="danger" :disabled="cancelling" @click="confirmCancel">{{ cancelling ? '处理中…' : '确认取消' }}</Button>
@@ -122,7 +130,6 @@ onMounted(load)
 </template>
 
 <style scoped>
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.cell-main { font-weight: 500; }
-.cell-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.actions { display: flex; justify-content: flex-end; gap: 4px; }
+.cancel-note { margin-top: 8px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
 </style>

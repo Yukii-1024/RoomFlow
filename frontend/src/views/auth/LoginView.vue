@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/stores/auth'
 import { reportError } from '@/utils/error'
+import { appRole, homeRouteName } from '@/app'
 
 const auth = useAuth()
 const route = useRoute()
@@ -26,10 +27,11 @@ async function onSubmit() {
   submitting.value = true
   try {
     await auth.login(form.email.trim(), form.password)
-    // 登录后拉完整资料，守卫按角色跳转
-    await auth.refresh()
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
-    await router.replace(redirect ?? (auth.hasRole('manager') ? { name: 'manager' } : { name: 'home' }))
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const destination = redirect.startsWith('/') && !redirect.startsWith('//') ? router.resolve(redirect) : null
+    await router.replace(destination && destination.name !== 'not-found' && !destination.meta.guestOnly
+      ? destination.fullPath
+      : { name: homeRouteName })
   } catch (e) {
     reportError(e, '登录失败')
   } finally {
@@ -39,7 +41,10 @@ async function onSubmit() {
 </script>
 
 <template>
-  <AuthLayout title="登录" subtitle="管理预订，或进入酒店管理端">
+  <AuthLayout
+    :title="appRole === 'manager' ? '管理者登录' : '顾客登录'"
+    :subtitle="appRole === 'manager' ? '登录后管理自己的酒店、客房与订单' : '登录顾客账号，预订酒店与管理行程'"
+  >
     <form class="col" novalidate @submit.prevent="onSubmit">
       <Input v-model="form.email" type="email" label="邮箱" placeholder="you@example.com" autocomplete="email" required :error="errors.email" />
       <Input v-model="form.password" type="password" label="密码" autocomplete="current-password" required :error="errors.password" />

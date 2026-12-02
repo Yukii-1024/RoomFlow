@@ -23,6 +23,7 @@ function requestClose() {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (!props.open) return
   if (e.key === 'Escape' && props.closeOnBackdrop) emit('close')
   if (e.key === 'Tab' && panel.value) {
     const focusables = panel.value.querySelectorAll<HTMLElement>(
@@ -94,8 +95,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 8vh 16px 16px;
-  background: rgba(24, 24, 27, 0.45);
+  padding: 10vh 16px 16px;
+  background: rgba(29, 28, 26, 0.40);
 }
 
 .modal-panel {
@@ -104,15 +105,16 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
   outline: none;
+  overflow: hidden;
 }
 
 .modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px 20px 0;
 }
+.modal-head h2 { font-size: 16px; }
 
 .modal-close {
   display: inline-flex;
@@ -120,23 +122,27 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 28px;
   height: 28px;
+  margin-right: -6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 .modal-close:hover { background: var(--surface-muted); color: var(--text); }
 
-.modal-body { padding: 20px; max-height: 70vh; overflow-y: auto; }
+.modal-body { padding: 16px 20px 20px; max-height: 70vh; overflow-y: auto; }
 
 .modal-foot {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 14px 20px;
+  padding: 12px 20px;
+  background: var(--surface-hover);
   border-top: 1px solid var(--border);
 }
 
 .modal-enter-active, .modal-leave-active { transition: opacity 0.15s; }
+.modal-enter-active .modal-panel, .modal-leave-active .modal-panel { transition: transform 0.15s; }
 .modal-enter-from, .modal-leave-to { opacity: 0; }
+.modal-enter-from .modal-panel, .modal-leave-to .modal-panel { transform: translateY(4px); }
 </style>

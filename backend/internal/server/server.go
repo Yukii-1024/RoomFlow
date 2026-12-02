@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Yukii-1024/RoomFlow/backend/internal/agent"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/auth"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/availability"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/booking"
@@ -17,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *slog.Logger) http.Handler {
+func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *slog.Logger, agentConfig agent.Config) http.Handler {
 	userSvc := user.NewService(user.NewRepository(pool), tokens)
 	userHandler := user.NewHandler(userSvc)
 
@@ -35,6 +36,8 @@ func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *sl
 
 	statisticsSvc := statistics.NewService(statistics.NewRepository(pool), hotelSvc)
 	statisticsHandler := statistics.NewHandler(statisticsSvc)
+
+	agentHandler := agent.NewHandler(agentConfig, tokens, logger)
 
 	mux := http.NewServeMux()
 
@@ -54,6 +57,12 @@ func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *sl
 	mux.Handle("PATCH /api/v1/users/me", authenticated(http.HandlerFunc(userHandler.UpdateMe)))
 	mux.Handle("PATCH /api/v1/users/me/password", authenticated(http.HandlerFunc(userHandler.ChangePassword)))
 
+	// Agent tools use delegated read-only credentials. Confirmation uses the
+	// customer's existing booking endpoint, never an Agent tool.
+	mux.Handle("GET /api/v1/agent/status", authenticated(http.HandlerFunc(agentHandler.Status)))
+	mux.Handle("POST /api/v1/agent/chat", authenticated(http.HandlerFunc(agentHandler.Chat)))
+	mux.Handle("POST /api/v1/agent/booking-drafts", authenticated(customerOnly(http.HandlerFunc(agentHandler.Draft))))
+
 	// Hotels.
 	mux.HandleFunc("GET /api/v1/hotels", hotelHandler.List)
 	mux.HandleFunc("GET /api/v1/hotels/{hotelId}", hotelHandler.Get)
@@ -64,6 +73,7 @@ func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *sl
 
 	// Room types.
 	mux.HandleFunc("GET /api/v1/hotels/{hotelId}/room-types", roomHandler.ListTypes)
+	mux.Handle("GET /api/v1/manager/hotels/{hotelId}/room-types", authenticated(managerOnly(http.HandlerFunc(roomHandler.ListManagedTypes))))
 	mux.HandleFunc("GET /api/v1/room-types/{typeId}", roomHandler.GetType)
 	mux.Handle("POST /api/v1/hotels/{hotelId}/room-types", authenticated(managerOnly(http.HandlerFunc(roomHandler.CreateType))))
 	mux.Handle("PATCH /api/v1/room-types/{typeId}", authenticated(managerOnly(http.HandlerFunc(roomHandler.UpdateType))))
@@ -98,5 +108,6 @@ func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *sl
 		middleware.Recoverer(logger),
 		middleware.Logger(logger),
 		middleware.CORS(corsOrigin),
+		middleware.AgentScope(tokens),
 	)
 }

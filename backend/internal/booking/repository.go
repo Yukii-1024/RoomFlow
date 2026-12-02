@@ -98,46 +98,41 @@ func (r *Repository) GetByID(ctx context.Context, id int64) (Booking, error) {
 	return b, err
 }
 
-func (r *Repository) ListByUser(ctx context.Context, userID int64, limit, offset int) ([]Booking, int, error) {
-	var total int
-	if err := r.db.QueryRow(ctx,
-		`SELECT count(*)::int FROM bookings WHERE user_id = $1`, userID).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	rows, err := r.db.Query(ctx,
-		bookingSelect+` WHERE b.user_id = $1 ORDER BY b.created_at DESC, b.id DESC LIMIT $2 OFFSET $3`,
-		userID, limit, offset)
-	if err != nil {
-		return nil, 0, err
-	}
-	bookings, err := collectBookings(rows)
-	if err != nil {
-		return nil, 0, err
-	}
-	return bookings, total, nil
+func (r *Repository) ListByUser(ctx context.Context, userID int64, filter ListFilter, limit, offset int) ([]Booking, int, error) {
+	return r.list(ctx, "b.user_id = $1", userID, filter, limit, offset)
 }
 
-func (r *Repository) ListByHotel(ctx context.Context, hotelID int64, status string, limit, offset int) ([]Booking, int, error) {
-	where := `hotel_id = $1`
-	listWhere := `b.hotel_id = $1`
-	args := []any{hotelID}
-	if status != "" {
-		args = append(args, status)
-		where += fmt.Sprintf(` AND status = $%d`, len(args))
-		listWhere += fmt.Sprintf(` AND b.status = $%d`, len(args))
-	}
+func (r *Repository) ListByHotel(ctx context.Context, hotelID int64, filter ListFilter, limit, offset int) ([]Booking, int, error) {
+	return r.list(ctx, "b.hotel_id = $1", hotelID, filter, limit, offset)
+}
 
+func (r *Repository) list(ctx context.Context, ownerClause string, ownerID int64, filter ListFilter, limit, offset int) ([]Booking, int, error) {
+	where := " WHERE " + ownerClause
+	args := make([]any, 1, 7)
+	args[0] = ownerID
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		where += fmt.Sprintf(" AND b.status = $%d", len(args))
+	}
+	if filter.BookingNo != "" {
+		args = append(args, filter.BookingNo)
+		where += fmt.Sprintf(" AND b.booking_no = $%d", len(args))
+	}
+	if filter.CheckInFrom != nil {
+		args = append(args, *filter.CheckInFrom)
+		where += fmt.Sprintf(" AND b.check_in >= $%d", len(args))
+	}
+	if filter.CheckInTo != nil {
+		args = append(args, *filter.CheckInTo)
+		where += fmt.Sprintf(" AND b.check_in <= $%d", len(args))
+	}
 	var total int
-	if err := r.db.QueryRow(ctx, `SELECT count(*)::int FROM bookings WHERE `+where, args...).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, "SELECT count(*)::int FROM bookings b"+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-
-	listArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := r.db.Query(ctx,
-		bookingSelect+` WHERE `+listWhere+
-			fmt.Sprintf(` ORDER BY b.created_at DESC, b.id DESC LIMIT $%d OFFSET $%d`,
-				len(args)+1, len(args)+2),
-		listArgs...)
+	paging := fmt.Sprintf(" ORDER BY b.created_at DESC, b.id DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+	args = append(args, limit, offset)
+	rows, err := r.db.Query(ctx, bookingSelect+where+paging, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -165,15 +160,16 @@ func collectBookings(rows pgx.Rows) ([]Booking, error) {
 }
 
 type createParams struct {
-	UserID          int64
-	HotelID         int64
-	RoomTypeID      int64
-	CheckIn         time.Time
-	CheckOut        time.Time
-	Guests          int
-	ContactName     string
-	ContactPhone    string
-	SpecialRequests string
+	UserID             int64
+	HotelID            int64
+	RoomTypeID         int64
+	CheckIn            time.Time
+	CheckOut           time.Time
+	Guests             int
+	ContactName        string
+	ContactPhone       string
+	SpecialRequests    string
+	ExpectedTotalCents *int64
 }
 
 // Create reserves inventory in a transaction, assigns the booking number and
@@ -219,6 +215,9 @@ func (r *Repository) Create(ctx context.Context, in createParams) (Booking, erro
 		return Booking{}, httpx.BadRequest("退房日期必须晚于入住日期")
 	}
 	totalCents := priceCents * int64(nights)
+	if in.ExpectedTotalCents != nil && totalCents != *in.ExpectedTotalCents {
+		return Booking{}, httpx.Conflict("PRICE_CHANGED", "报价已变化，请重新获取报价并确认")
+	}
 
 	var available int
 	if err := tx.QueryRow(ctx,

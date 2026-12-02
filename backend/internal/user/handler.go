@@ -34,6 +34,7 @@ type registerRequest struct {
 	Password string `json:"password"`
 	Name     string `json:"name"`
 	Phone    string `json:"phone"`
+	Role     string `json:"role"`
 }
 
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +44,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := h.svc.Register(r.Context(), RegisterInput{
-		Email: req.Email, Password: req.Password, Name: req.Name, Phone: req.Phone,
+		Email: req.Email, Password: req.Password, Name: req.Name, Phone: req.Phone, Role: req.Role,
 	})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -55,6 +56,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Role     string `json:"role"`
 }
 
 type loginResponse struct {
@@ -74,7 +76,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	token, expiresIn, u, err := h.svc.Login(r.Context(), req.Email, req.Password)
+	token, expiresIn, u, err := h.svc.Login(r.Context(), req.Email, req.Password, req.Role)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

@@ -77,6 +77,25 @@ func (h *Handler) ListTypes(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (h *Handler) ListManagedTypes(w http.ResponseWriter, r *http.Request) {
+	p := httpx.MustPrincipal(r.Context())
+	hotelID, err := httpx.PathInt(r, "hotelId")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	types, err := h.svc.ListManagedTypes(r.Context(), p.UserID, hotelID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	items := make([]roomTypeDTO, 0, len(types))
+	for _, t := range types {
+		items = append(items, toRoomTypeDTO(t))
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (h *Handler) GetType(w http.ResponseWriter, r *http.Request) {
 	id, err := httpx.PathInt(r, "typeId")
 	if err != nil {

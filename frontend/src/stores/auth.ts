@@ -1,9 +1,10 @@
 import { computed, readonly, ref } from 'vue'
-import { api, setToken, type LoginResponse, type Role, type User } from '@/api'
+import { ApiError, api, getToken, setToken, type Role, type User } from '@/api'
+import { appRole } from '@/app'
 
 /**
- * 当前登录用户（模块级单例，非 Pinia store，避免额外样板）。
- * token 存 localStorage；用户资料只存内存，刷新后由路由守卫调用 load() 重新拉取。
+ * 每个应用独立的登录状态；凭证按顾客 / 管理者分别保存在 localStorage。
+ * 用户资料只存内存，刷新后由路由守卫调用 load() 重新拉取。
  */
 const user = ref<User | null>(null)
 const loading = ref(false)
@@ -12,35 +13,36 @@ const isLoggedIn = computed(() => user.value !== null)
 
 export function useAuth() {
   async function load(): Promise<User | null> {
-    if (user.value) return user.value
+    if (user.value || !getToken()) return user.value
     loading.value = true
     try {
       user.value = await api.me()
-    } catch {
-      user.value = null
-      setToken(null)
+      if (user.value.role !== appRole) logout()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) logout()
+      else throw e
     } finally {
       loading.value = false
     }
     return user.value
   }
 
-  function applyLogin(resp: LoginResponse) {
-    setToken(resp.access_token)
-    // 登录响应只含 id/name/role，email/phone 等 Fields 留空，首次 load() 前不展示。
-    user.value = { ...resp.user, email: '', phone: '', created_at: '' }
-  }
-
   async function login(email: string, password: string) {
     const resp = await api.login({ email, password })
-    applyLogin(resp)
+    setToken(resp.access_token)
+    try {
+      user.value = await api.me()
+    } catch (e) {
+      logout()
+      throw e
+    }
     return resp
   }
 
   async function register(body: { email: string; password: string; name: string; phone?: string }) {
-    const resp = await api.register(body)
-    applyLogin(resp)
-    return resp
+    const registered = await api.register(body)
+    await login(body.email, body.password)
+    return registered
   }
 
   function logout() {

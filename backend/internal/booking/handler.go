@@ -73,14 +73,15 @@ type listResponse struct {
 }
 
 type createRequest struct {
-	HotelID         int64  `json:"hotel_id"`
-	RoomTypeID      int64  `json:"room_type_id"`
-	CheckIn         string `json:"check_in"`
-	CheckOut        string `json:"check_out"`
-	Guests          int    `json:"guests"`
-	ContactName     string `json:"contact_name"`
-	ContactPhone    string `json:"contact_phone"`
-	SpecialRequests string `json:"special_requests"`
+	HotelID             int64   `json:"hotel_id"`
+	RoomTypeID          int64   `json:"room_type_id"`
+	CheckIn             string  `json:"check_in"`
+	CheckOut            string  `json:"check_out"`
+	Guests              int     `json:"guests"`
+	ContactName         string  `json:"contact_name"`
+	ContactPhone        string  `json:"contact_phone"`
+	SpecialRequests     string  `json:"special_requests"`
+	ExpectedTotalAmount *string `json:"expected_total_amount"`
 }
 
 type createResponse struct {
@@ -109,14 +110,15 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := h.svc.Create(r.Context(), p.UserID, CreateInput{
-		HotelID:         req.HotelID,
-		RoomTypeID:      req.RoomTypeID,
-		CheckIn:         checkIn,
-		CheckOut:        checkOut,
-		Guests:          req.Guests,
-		ContactName:     req.ContactName,
-		ContactPhone:    req.ContactPhone,
-		SpecialRequests: req.SpecialRequests,
+		HotelID:             req.HotelID,
+		RoomTypeID:          req.RoomTypeID,
+		CheckIn:             checkIn,
+		CheckOut:            checkOut,
+		Guests:              req.Guests,
+		ContactName:         req.ContactName,
+		ContactPhone:        req.ContactPhone,
+		SpecialRequests:     req.SpecialRequests,
+		ExpectedTotalAmount: req.ExpectedTotalAmount,
 	})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -138,7 +140,12 @@ func (h *Handler) ListMine(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	bookings, total, err := h.svc.ListMine(r.Context(), p.UserID, page, pageSize)
+	filter, err := filterFromRequest(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	bookings, total, err := h.svc.ListMine(r.Context(), p.UserID, filter, page, pageSize)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -188,8 +195,12 @@ func (h *Handler) ListManaged(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	bookings, total, err := h.svc.ListManaged(r.Context(), p.UserID, hotelID,
-		r.URL.Query().Get("status"), page, pageSize)
+	filter, err := filterFromRequest(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	bookings, total, err := h.svc.ListManaged(r.Context(), p.UserID, hotelID, filter, page, pageSize)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

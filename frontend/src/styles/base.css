@@ -1,38 +1,55 @@
-/* RoomFlow 设计令牌。单一来源：tokens.json。修改时两处同步。 */
+/* RoomFlow 设计令牌。单一来源：tokens.json。修改时两处同步。
+ *
+ * 运行环境：两端最终封装为 Windows 桌面应用（WebView），按桌面软件而非网站设计：
+ * - 应用外壳固定，只有内容区滚动；没有网站式页脚和营销首屏
+ * - 字体优先 Segoe UI / 微软雅黑，控件高度 32px，圆角 4px，细滚动条
+ * - 按钮、导航、表头等界面元素不可选中文字，数据区保持可选可复制
+ *
+ * 视觉方向：前台账簿。暖中性色背景、墨色文字与主操作，
+ * 唯一强调色「湖青」只用于链接、选中、焦点和图表，不做大面积填充。 */
 :root {
-  --bg: #fafafa;
+  --bg: #f6f5f2;
   --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text: #18181b;
-  --text-secondary: #52525b;
-  --text-tertiary: #a1a1aa;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-soft: #eff6ff;
-  --accent-text: #1e40af;
-  --success: #15803d;
-  --success-soft: #f0fdf4;
-  --warning: #a16207;
-  --warning-soft: #fefce8;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
+  --surface-muted: #f1efeb;
+  --surface-hover: #faf9f7;
+  --border: #e5e2dc;
+  --border-strong: #d3cfc7;
+  --text: #1d1c1a;
+  --text-secondary: #5c5850;
+  --text-tertiary: #8f8a80;
+  --ink: #1d1c1a;
+  --ink-hover: #3a3733;
+  --accent: #2a6475;
+  --accent-hover: #20505e;
+  --accent-soft: #e7eff1;
+  --accent-text: #22586a;
+  --success: #2e6b3c;
+  --success-soft: #e9f2ea;
+  --warning: #93600f;
+  --warning-soft: #f7efdf;
+  --danger: #a33a2c;
+  --danger-soft: #f8ebe8;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
 
-  --font-sans: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* 仅用于拉丁字母品牌字样；Windows 上中文衬线会回落到宋体，不用于中文 */
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-mono: "Cascadia Mono", Consolas, "JetBrains Mono", monospace;
 
-  --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 8px 24px rgba(29, 28, 26, 0.10), 0 1px 2px rgba(29, 28, 26, 0.08);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+  --control-h: 32px;
+  --control-h-sm: 28px;
+  --appbar-h: 48px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; height: 100%; }
 
 body {
   font-family: var(--font-sans);
@@ -40,25 +57,46 @@ body {
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
-  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
-#app { min-height: 100vh; }
+/* 应用外壳占满窗口，滚动发生在各布局的内容区内 */
+#app { height: 100%; }
 
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* 界面元素不可选中、不可拖拽，避免误操作时出现网页式的蓝色选区 */
+button, label, nav, th, .btn, .tag, .seg-item, .no-select { user-select: none; }
+img, a { -webkit-user-drag: none; }
+
+/* 细滚动条，接近 Windows 11 应用的观感 */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #cbc7bf;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: #a9a49a; background-clip: content-box; border: 3px solid transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+::selection { background: var(--accent-soft); color: var(--accent-text); }
+
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 h1, h2, h3, h4, p { margin: 0; }
 h1 { font-size: 20px; font-weight: 600; line-height: 1.3; }
-h2 { font-size: 18px; font-weight: 600; line-height: 1.3; }
-h3 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+h2 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+h3 { font-size: 14px; font-weight: 600; line-height: 1.4; }
 
 button, input, select, textarea {
   font: inherit;
   color: inherit;
 }
 
-button { cursor: pointer; }
+/* 桌面软件惯例：按钮和导航使用默认箭头光标，只有正文里的超链接显示手形 */
+button { cursor: default; }
 button:disabled { cursor: not-allowed; }
 
 :focus-visible {
@@ -66,13 +104,14 @@ button:disabled { cursor: not-allowed; }
   box-shadow: var(--focus-ring);
 }
 
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.93em; }
 .num { font-variant-numeric: tabular-nums; }
 
 .text-secondary { color: var(--text-secondary); }
 .text-tertiary { color: var(--text-tertiary); }
 .text-danger { color: var(--danger); }
 .text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
 .text-sm { font-size: 13px; }
 .text-xs { font-size: 12px; }
 .text-right { text-align: right; }
@@ -89,21 +128,20 @@ button:disabled { cursor: not-allowed; }
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 28px;
 }
 
 .page {
-  padding: 24px 0 48px;
+  padding: 24px 0 40px;
 }
 
+/* 页头：标题 + 一行说明 + 右侧主操作。标题与内容之间用间距而不是分隔线。 */
 .page-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border);
 }
 
 .page-header .desc {
@@ -112,13 +150,110 @@ button:disabled { cursor: not-allowed; }
   font-size: 13px;
 }
 
-/* 分隔线代替卡片堆叠 */
+.eyebrow {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-bottom: 4px;
+}
+
 .divider { height: 1px; background: var(--border); border: 0; margin: 0; }
 
 .section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 16px;
+}
+.back-link:hover { color: var(--text); text-decoration: none; }
+
+/* ---------- 表单控件（Input / Select / Textarea 组件与页内原生控件共用） ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: 13px; font-weight: 500; color: var(--text); }
+.field-required { color: var(--danger); margin-left: 2px; }
+.field-msg { margin: 0; font-size: 12px; color: var(--text-secondary); }
+.field-msg--error { color: var(--danger); }
+
+.control {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.control::placeholder { color: var(--text-tertiary); }
+.control:hover:not(:disabled) { border-color: var(--text-tertiary); }
+.control:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.control:disabled { background: var(--surface-muted); color: var(--text-secondary); cursor: not-allowed; }
+.control--error { border-color: var(--danger); }
+.control--error:focus { box-shadow: 0 0 0 3px var(--danger-soft); }
+.control--sm { height: var(--control-h-sm); font-size: 13px; }
+textarea.control { height: auto; padding: 8px 10px; line-height: 1.5; resize: vertical; }
+select.control {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%235c5850' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+input[type="date"].control { font-variant-numeric: tabular-nums; }
+
+/* ---------- 数据表格容器 ---------- */
+.table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+/* 表格上方的筛选 / 操作条 */
+.toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.cell-main { font-weight: 500; }
+.cell-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+/* ---------- 定义列表：标签 / 值 ---------- */
+.dl { display: grid; grid-template-columns: 84px 1fr; gap: 10px 16px; margin: 0; font-size: 14px; }
+.dl dt { color: var(--text-secondary); }
+.dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.dl--compact { grid-template-columns: 72px 1fr; gap: 8px 12px; font-size: 13px; }
+
+/* 不使用卡片时的分组：带标题的区块 + 细线 */
+.block { padding: 20px 0; border-top: 1px solid var(--border); }
+.block:first-child { border-top: 0; padding-top: 0; }
+.block-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+
+/* 白底面板：仅在需要与背景区分的内容（表单区、图表区）上使用 */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+.inline-list { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 0; list-style: none; color: var(--text-secondary); font-size: 13px; }
+.inline-list li:not(:last-child)::after { content: "·"; margin: 0 8px; color: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }

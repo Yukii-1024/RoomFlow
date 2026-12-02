@@ -5,6 +5,8 @@ info:
   description: |
     RoomFlow 酒店房态与预订管理系统后端 API。顾客前端、酒店管理端和 AI Agent
     使用同一套 REST 接口。
+    管理者自助注册后可创建多家酒店；新酒店默认未上架，创建者自动取得管理权限。
+    管理接口按酒店所属关系鉴权；公共酒店和房型接口只返回已上架内容。
 
     统一响应结构：
     - 成功：`{"code":"OK","message":"success","data":...}`
@@ -39,7 +41,8 @@ paths:
   /auth/register:
     post:
       tags: [auth]
-      summary: 注册顾客账号
+      summary: 注册顾客或管理者账号
+      description: 注册返回 User，不签发 token；客户端随后按同一角色登录，再获取 /users/me。
       security: []
       requestBody:
         required: true
@@ -64,6 +67,7 @@ paths:
     post:
       tags: [auth]
       summary: 登录并获取 JWT
+      description: role 必须匹配账号角色，否则返回 401 且不签发 token；省略或留空 role 默认 customer。
       security: []
       requestBody:
         required: true
@@ -75,6 +79,11 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 8, maxLength: 72 }
+                role:
+                  type: string
+                  enum: [customer, manager, '']
+                  default: customer
+                  description: 入口固定角色；空字符串兼容为 customer，管理端必须传 manager。
       responses:
         '200':
           description: 登录成功
@@ -84,7 +93,7 @@ paths:
                 $ref: '#/components/schemas/LoginEnvelope'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
-          description: 邮箱或密码错误
+          description: 邮箱、密码或账号角色不匹配
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -267,6 +276,24 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /manager/hotels/{hotelId}/room-types:
+    get:
+      tags: [room-types]
+      summary: 查询所属酒店全部房型
+      description: 仅所属管理者可访问，包含未上架酒店及停用房型；无房型时 items 为空数组。
+      parameters:
+        - $ref: '#/components/parameters/HotelId'
+      responses:
+        '200':
+          description: 所属酒店全部房型
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomTypeListEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /hotels/{hotelId}/room-types:
     get:
       tags: [room-types]
@@ -285,6 +312,7 @@ paths:
     post:
       tags: [room-types]
       summary: 新增房型
+      description: 所属管理者可在酒店上架前创建房型。
       parameters:
         - $ref: '#/components/parameters/HotelId'
       requestBody:
@@ -586,6 +614,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/BookingStatusFilter'
+        - $ref: '#/components/parameters/BookingNoFilter'
+        - $ref: '#/components/parameters/CheckInFrom'
+        - $ref: '#/components/parameters/CheckInTo'
       responses:
         '200':
           description: 预订分页列表
@@ -649,6 +681,9 @@ paths:
             enum: [confirmed, checked_in, checked_out, cancelled]
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/BookingNoFilter'
+        - $ref: '#/components/parameters/CheckInFrom'
+        - $ref: '#/components/parameters/CheckInTo'
       responses:
         '200':
           description: 预订分页列表
@@ -762,6 +797,83 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /agent/status:
+    get:
+      tags: [agent]
+      summary: 获取 Eino Agent 配置状态（无需调用模型）
+      responses:
+        '200':
+          description: enabled 表示配置就绪，连通性在聊天时验证
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [enabled, framework, model, message]
+                        properties:
+                          enabled: { type: boolean }
+                          framework: { type: string, const: eino }
+                          model: { type: string }
+                          message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /agent/chat:
+    post:
+      tags: [agent]
+      summary: 角色隔离的自然语言查询；不执行正式下单或任何修改
+      description: 工具复用只读业务接口；本轮60秒，历史与新消息合计最多24000字符。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentChatRequest' }
+      responses:
+        '200':
+          description: 回复及真实工具查询产生的结构化卡片
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AgentChatResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { description: AGENT_BUSY，同一账号已有查询或并发已满 }
+        '502': { description: AGENT_MODEL_ERROR，模型服务或工具调用失败 }
+        '503': { description: AGENT_NOT_CONFIGURED，模型配置未就绪 }
+        '504': { description: AGENT_TIMEOUT，查询超时 }
+  /agent/booking-drafts:
+    post:
+      tags: [agent]
+      summary: 顾客读取待确认方案；不创建订单、不锁库存、不依赖模型
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgentDraftRequest' }
+      responses:
+        '200':
+          description: 真实酒店、房型、库存及报价
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StayOption' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: ROOM_NOT_AVAILABLE，所选日期没有库存 }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -800,6 +912,24 @@ components:
       in: query
       required: false
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    BookingStatusFilter:
+      name: status
+      in: query
+      schema: { type: string, enum: [confirmed, checked_in, checked_out, cancelled] }
+    BookingNoFilter:
+      name: booking_no
+      in: query
+      schema: { type: string, maxLength: 64 }
+    CheckInFrom:
+      name: check_in_from
+      in: query
+      description: 入住日期下界，包含当天
+      schema: { $ref: '#/components/schemas/Date' }
+    CheckInTo:
+      name: check_in_to
+      in: query
+      description: 入住日期上界，包含当天，不得早于下界
+      schema: { $ref: '#/components/schemas/Date' }
 
   responses:
     BadRequest:
@@ -898,6 +1028,11 @@ components:
         password: { type: string, minLength: 8, maxLength: 72 }
         name: { type: string, minLength: 1, maxLength: 100 }
         phone: { type: string, maxLength: 32 }
+        role:
+          type: string
+          enum: [customer, manager, '']
+          default: customer
+          description: 仅支持顾客和管理者；省略或留空默认 customer，管理端必须传 manager。
 
     LoginResponse:
       type: object
@@ -1214,6 +1349,10 @@ components:
         contact_name: { type: string, maxLength: 100 }
         contact_phone: { type: string, maxLength: 32 }
         special_requests: { type: string, maxLength: 1000 }
+        expected_total_amount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: 顾客核对的报价；事务内不匹配返回409 PRICE_CHANGED，不创建订单
 
     BookingCreateResponse:
       type: object
@@ -1374,6 +1513,98 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/Occupancy' }
+
+    AgentChatRequest:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        hotel_id: { type: integer, format: int64, minimum: 1, description: 管理者可选的所属酒店上下文 }
+        history:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string, minLength: 1, maxLength: 6000 }
+    AgentDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [hotel_id, room_type_id, check_in, check_out, guests]
+      description: 入住不早于今天，退房晚于入住，最多90晚
+      properties:
+        hotel_id: { type: integer, format: int64, minimum: 1 }
+        room_type_id: { type: integer, format: int64, minimum: 1 }
+        check_in: { $ref: '#/components/schemas/Date' }
+        check_out: { $ref: '#/components/schemas/Date' }
+        guests: { type: integer, minimum: 1, maximum: 20 }
+    StayOption:
+      type: object
+      required: [hotel_id, hotel_name, city, address, room_type_id, room_type_name, check_in, check_out, guests, max_guests, available_count, facilities, amenities, features, quote, match_notes]
+      properties:
+        hotel_id: { type: integer, format: int64 }
+        hotel_name: { type: string }
+        city: { type: string }
+        address: { type: string }
+        room_type_id: { type: integer, format: int64 }
+        room_type_name: { type: string }
+        check_in: { $ref: '#/components/schemas/Date' }
+        check_out: { $ref: '#/components/schemas/Date' }
+        guests: { type: integer }
+        max_guests: { type: integer }
+        available_count: { type: integer, minimum: 1 }
+        facilities: { type: array, items: { type: string } }
+        amenities: { type: array, items: { type: string } }
+        features: { type: array, items: { type: string } }
+        quote: { $ref: '#/components/schemas/Quote' }
+        match_notes: { type: array, items: { type: string } }
+    AgentOrderSummary:
+      type: object
+      description: 脱敏订单，不含联系人、电话、特殊要求
+      required: [id, booking_no, status, hotel_id, hotel_name, room_type_id, room_type_name, check_in, check_out, guests, currency, total_amount]
+      properties:
+        id: { type: integer, format: int64 }
+        booking_no: { type: string }
+        status: { type: string, enum: [confirmed, checked_in, checked_out, cancelled] }
+        hotel_id: { type: integer, format: int64 }
+        hotel_name: { type: string }
+        room_type_id: { type: integer, format: int64 }
+        room_type_name: { type: string }
+        check_in: { $ref: '#/components/schemas/Date' }
+        check_out: { $ref: '#/components/schemas/Date' }
+        guests: { type: integer }
+        currency: { type: string }
+        total_amount: { $ref: '#/components/schemas/Money' }
+    AgentChatResponse:
+      type: object
+      required: [reply, options, orders, draft, tools_used]
+      properties:
+        reply: { type: string, description: 纯文本，前端不作为HTML执行 }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/StayOption' }
+        draft:
+          anyOf:
+            - $ref: '#/components/schemas/StayOption'
+            - type: 'null'
+        tools_used: { type: array, items: { type: string } }
+        orders:
+          type: array
+          items:
+            type: object
+            required: [items, page, page_size, total]
+            properties:
+              hotel_id: { type: integer, format: int64 }
+              page: { type: integer }
+              page_size: { type: integer }
+              total: { type: integer }
+              items:
+                type: array
+                items: { $ref: '#/components/schemas/AgentOrderSummary' }
 
 security:
   - bearerAuth: []

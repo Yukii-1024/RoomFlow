@@ -26,7 +26,18 @@ func (s *Service) ListTypes(ctx context.Context, hotelID int64) ([]RoomType, err
 	if _, err := s.hotels.GetPublic(ctx, hotelID); err != nil {
 		return nil, err
 	}
-	types, err := s.repo.ListTypes(ctx, hotelID)
+	types, err := s.repo.ListTypes(ctx, hotelID, true)
+	if err != nil {
+		return nil, httpx.Internal(err)
+	}
+	return types, nil
+}
+
+func (s *Service) ListManagedTypes(ctx context.Context, managerID, hotelID int64) ([]RoomType, error) {
+	if err := s.hotels.RequireManager(ctx, managerID, hotelID); err != nil {
+		return nil, err
+	}
+	types, err := s.repo.ListTypes(ctx, hotelID, false)
 	if err != nil {
 		return nil, httpx.Internal(err)
 	}

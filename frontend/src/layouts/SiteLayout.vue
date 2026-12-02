@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { CalendarCheck, LogOut, UserRound } from 'lucide-vue-next'
+import { LogOut, MessageSquareText } from 'lucide-vue-next'
 import { useAuth } from '@/stores/auth'
+import { agentOpen, toggleAgent } from '@/stores/agent'
 import Button from '@/components/ui/Button.vue'
+import Brand from '@/components/Brand.vue'
 
 const auth = useAuth()
 const route = useRoute()
@@ -11,6 +13,11 @@ const router = useRouter()
 
 const name = computed(() => auth.user.value?.name ?? '')
 const isActive = (path: string) => route.path.startsWith(path)
+const isAuthPage = computed(() => route.name === 'login' || route.name === 'register')
+
+// 应用外壳固定，内容区独立滚动；切换页面时把内容区滚回顶部
+const content = ref<HTMLElement | null>(null)
+watch(() => route.path, () => content.value?.scrollTo({ top: 0 }))
 
 async function onLogout() {
   auth.logout()
@@ -19,103 +26,143 @@ async function onLogout() {
 </script>
 
 <template>
-  <header class="site-head">
-    <div class="container site-head-inner">
-      <RouterLink to="/" class="brand">
-        <span class="brand-mark">RF</span>
-        <span class="brand-name">RoomFlow</span>
+  <div class="shell">
+    <header class="appbar">
+      <RouterLink to="/" class="appbar-brand" aria-label="RoomFlow 首页">
+        <Brand />
       </RouterLink>
 
-      <nav class="site-nav" aria-label="主导航">
-        <RouterLink to="/" class="nav-link" :class="{ 'nav-link--active': route.name === 'home' || route.name === 'hotel-detail' }">
+      <nav v-if="!isAuthPage" class="tabs" aria-label="主导航">
+        <RouterLink to="/" class="tab" :class="{ 'tab--active': route.name === 'home' || route.name === 'hotel-detail' }">
           查找酒店
         </RouterLink>
-        <RouterLink v-if="auth.isLoggedIn.value" to="/bookings" class="nav-link" :class="{ 'nav-link--active': isActive('/bookings') }">
+        <RouterLink v-if="auth.isLoggedIn.value" to="/bookings" class="tab" :class="{ 'tab--active': isActive('/bookings') }">
           我的预订
         </RouterLink>
+        <RouterLink v-if="auth.isLoggedIn.value" to="/account" class="tab" :class="{ 'tab--active': isActive('/account') }">
+          账号设置
+        </RouterLink>
       </nav>
+      <div v-else class="grow" />
 
-      <div class="row" style="gap: 12px">
+      <div class="appbar-end">
+        <button
+          v-if="!isAuthPage"
+          type="button"
+          class="bar-btn"
+          :class="{ 'bar-btn--on': agentOpen }"
+          :aria-pressed="agentOpen"
+          title="Agent 助手"
+          @click="toggleAgent"
+        >
+          <MessageSquareText :size="16" :stroke-width="1.75" />
+          助手
+        </button>
         <template v-if="auth.isLoggedIn.value">
-          <RouterLink to="/account" class="nav-link" :class="{ 'nav-link--active': isActive('/account') }">
-            <UserRound :size="14" />
+          <span class="appbar-sep" aria-hidden="true" />
+          <span class="user">
+            <span class="avatar" aria-hidden="true">{{ name.slice(0, 1) || '我' }}</span>
             {{ name || '账号' }}
-          </RouterLink>
-          <Button variant="ghost" size="sm" @click="onLogout">
-            <LogOut :size="14" />
-            退出
-          </Button>
+          </span>
+          <button type="button" class="bar-btn bar-btn--icon" title="退出登录" aria-label="退出登录" @click="onLogout">
+            <LogOut :size="15" />
+          </button>
         </template>
-        <template v-else>
-          <RouterLink to="/login" class="nav-link">
-            <UserRound :size="14" />
-            登录
-          </RouterLink>
-          <RouterLink to="/register">
-            <Button variant="primary" size="sm">注册</Button>
-          </RouterLink>
+        <template v-else-if="!isAuthPage">
+          <span class="appbar-sep" aria-hidden="true" />
+          <Button to="/login" variant="ghost" size="sm">登录</Button>
+          <Button to="/register" size="sm">注册</Button>
         </template>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="site-main">
-    <div class="container">
-      <RouterView />
-    </div>
-  </main>
-
-  <footer class="site-foot">
-    <div class="container row-between text-xs text-tertiary">
-      <span>RoomFlow · 酒店房态与预订管理系统</span>
-      <span class="row" style="gap: 6px"><CalendarCheck :size="12" /> 软件工程课程项目</span>
-    </div>
-  </footer>
+    <main ref="content" class="content">
+      <div class="container">
+        <RouterView />
+      </div>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-.site-head {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+.shell { display: flex; flex-direction: column; height: 100%; }
+
+.appbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 32px;
+  height: var(--appbar-h);
+  padding: 0 12px 0 20px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  user-select: none;
 }
-.site-head-inner { display: flex; align-items: center; height: 56px; gap: 32px; }
 
-.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
-.brand-mark {
+.appbar-brand { display: inline-flex; align-items: center; text-decoration: none; cursor: default; }
+.appbar-brand:hover { text-decoration: none; }
+
+/* 顶部标签：底部指示线标记当前页，悬停只改文字颜色 */
+.tabs { display: flex; gap: 4px; flex: 1; }
+.tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  background: var(--text);
-  color: var(--surface);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  padding: 0 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+  cursor: default;
+  transition: color 0.12s;
 }
-.brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.tab:hover { color: var(--text); text-decoration: none; }
+.tab--active { color: var(--text); font-weight: 600; }
+.tab--active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
 
-.site-nav { display: flex; gap: 4px; flex: 1; }
+.appbar-end { display: flex; align-items: center; gap: 6px; }
+.appbar-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border); }
 
-.nav-link {
+.bar-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
   padding: 0 10px;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 14px;
-  text-decoration: none;
+  font-size: 13px;
   transition: background-color 0.12s, color 0.12s;
 }
-.nav-link:hover { background: var(--surface-muted); color: var(--text); text-decoration: none; }
-.nav-link--active { color: var(--text); font-weight: 500; }
+.bar-btn:hover { background: var(--surface-muted); color: var(--text); }
+.bar-btn--on { background: var(--accent-soft); color: var(--accent-text); }
+.bar-btn--on:hover { background: var(--accent-soft); color: var(--accent-text); }
+.bar-btn--icon { width: 32px; padding: 0; justify-content: center; }
 
-.site-main { flex: 1; }
-.site-foot { padding: 16px 0 24px; border-top: 1px solid var(--border); margin-top: 32px; }
+.user { display: inline-flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13px; color: var(--text); }
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.content { flex: 1; min-height: 0; overflow-y: auto; }
 </style>

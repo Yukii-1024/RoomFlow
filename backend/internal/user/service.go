@@ -29,9 +29,14 @@ type RegisterInput struct {
 	Password string
 	Name     string
 	Phone    string
+	Role     string
 }
 
 func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) {
+	role, err := accountRole(in.Role)
+	if err != nil {
+		return User{}, err
+	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	name := strings.TrimSpace(in.Name)
 	phone := strings.TrimSpace(in.Phone)
@@ -52,7 +57,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 	if err != nil {
 		return User{}, httpx.Internal(err)
 	}
-	u, err := s.repo.Create(ctx, email, hash, name, phone, "customer")
+	u, err := s.repo.Create(ctx, email, hash, name, phone, role)
 	if err != nil {
 		if isUniqueViolation(err, "users_email_lower_key") {
 			return User{}, httpx.Conflict("EMAIL_ALREADY_EXISTS", "该邮箱已注册")
@@ -63,7 +68,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 }
 
 // Login returns a signed token, its lifetime and the authenticated user.
-func (s *Service) Login(ctx context.Context, email, password string) (token string, expiresIn int, u User, err error) {
+func (s *Service) Login(ctx context.Context, email, password, role string) (token string, expiresIn int, u User, err error) {
+	role, err = accountRole(role)
+	if err != nil {
+		return "", 0, User{}, err
+	}
 	email = strings.TrimSpace(email)
 	if email == "" || password == "" {
 		return "", 0, User{}, httpx.BadRequest("邮箱和密码不能为空")
@@ -75,14 +84,24 @@ func (s *Service) Login(ctx context.Context, email, password string) (token stri
 		}
 		return "", 0, User{}, httpx.Internal(err)
 	}
-	if !auth.CheckPassword(hash, password) {
-		return "", 0, User{}, httpx.NewError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "邮箱或密码错误")
+	if !auth.CheckPassword(hash, password) || u.Role != role {
+		return "", 0, User{}, httpx.NewError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "邮箱、密码或账号角色不匹配")
 	}
 	token, expiresIn, err = s.tokens.Issue(u.ID, u.Role)
 	if err != nil {
 		return "", 0, User{}, httpx.Internal(err)
 	}
 	return token, expiresIn, u, nil
+}
+
+func accountRole(role string) (string, error) {
+	if role == "" {
+		return "customer", nil
+	}
+	if role != "customer" && role != "manager" {
+		return "", httpx.BadRequest("账号角色必须为 customer 或 manager")
+	}
+	return role, nil
 }
 
 func (s *Service) Me(ctx context.Context, userID int64) (User, error) {

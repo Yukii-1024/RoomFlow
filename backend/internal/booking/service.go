@@ -8,6 +8,7 @@ import (
 
 	"github.com/Yukii-1024/RoomFlow/backend/internal/hotel"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/httpx"
+	"github.com/Yukii-1024/RoomFlow/backend/internal/money"
 )
 
 type Service struct {
@@ -20,14 +21,15 @@ func NewService(repo *Repository, hotels *hotel.Service) *Service {
 }
 
 type CreateInput struct {
-	HotelID         int64
-	RoomTypeID      int64
-	CheckIn         time.Time
-	CheckOut        time.Time
-	Guests          int
-	ContactName     string
-	ContactPhone    string
-	SpecialRequests string
+	HotelID             int64
+	RoomTypeID          int64
+	CheckIn             time.Time
+	CheckOut            time.Time
+	Guests              int
+	ContactName         string
+	ContactPhone        string
+	SpecialRequests     string
+	ExpectedTotalAmount *string
 }
 
 func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Booking, error) {
@@ -56,17 +58,26 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Boo
 	if len([]rune(in.SpecialRequests)) > 1000 {
 		return Booking{}, httpx.BadRequest("特殊要求不能超过 1000 个字符")
 	}
+	var expectedCents *int64
+	if in.ExpectedTotalAmount != nil {
+		cents, err := money.Parse(*in.ExpectedTotalAmount)
+		if err != nil {
+			return Booking{}, httpx.BadRequest(err.Error())
+		}
+		expectedCents = &cents
+	}
 
 	b, err := s.repo.Create(ctx, createParams{
-		UserID:          userID,
-		HotelID:         in.HotelID,
-		RoomTypeID:      in.RoomTypeID,
-		CheckIn:         in.CheckIn,
-		CheckOut:        in.CheckOut,
-		Guests:          in.Guests,
-		ContactName:     in.ContactName,
-		ContactPhone:    in.ContactPhone,
-		SpecialRequests: in.SpecialRequests,
+		UserID:             userID,
+		HotelID:            in.HotelID,
+		RoomTypeID:         in.RoomTypeID,
+		CheckIn:            in.CheckIn,
+		CheckOut:           in.CheckOut,
+		Guests:             in.Guests,
+		ContactName:        in.ContactName,
+		ContactPhone:       in.ContactPhone,
+		SpecialRequests:    in.SpecialRequests,
+		ExpectedTotalCents: expectedCents,
 	})
 	if err != nil {
 		return Booking{}, mapRepositoryError(err)
@@ -74,8 +85,11 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (Boo
 	return b, nil
 }
 
-func (s *Service) ListMine(ctx context.Context, userID int64, page, pageSize int) ([]Booking, int, error) {
-	bookings, total, err := s.repo.ListByUser(ctx, userID, pageSize, (page-1)*pageSize)
+func (s *Service) ListMine(ctx context.Context, userID int64, filter ListFilter, page, pageSize int) ([]Booking, int, error) {
+	if err := filter.validate(); err != nil {
+		return nil, 0, err
+	}
+	bookings, total, err := s.repo.ListByUser(ctx, userID, filter, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, httpx.Internal(err)
 	}
@@ -111,17 +125,14 @@ func (s *Service) Cancel(ctx context.Context, bookingID, userID int64, role stri
 	return cancelled, nil
 }
 
-func (s *Service) ListManaged(ctx context.Context, userID, hotelID int64, status string, page, pageSize int) ([]Booking, int, error) {
-	status = strings.TrimSpace(status)
-	switch status {
-	case "", "confirmed", "checked_in", "checked_out", "cancelled":
-	default:
-		return nil, 0, httpx.BadRequest("订单状态必须为 confirmed、checked_in、checked_out 或 cancelled")
+func (s *Service) ListManaged(ctx context.Context, userID, hotelID int64, filter ListFilter, page, pageSize int) ([]Booking, int, error) {
+	if err := filter.validate(); err != nil {
+		return nil, 0, err
 	}
 	if err := s.hotels.RequireManager(ctx, userID, hotelID); err != nil {
 		return nil, 0, err
 	}
-	bookings, total, err := s.repo.ListByHotel(ctx, hotelID, status, pageSize, (page-1)*pageSize)
+	bookings, total, err := s.repo.ListByHotel(ctx, hotelID, filter, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, httpx.Internal(err)
 	}

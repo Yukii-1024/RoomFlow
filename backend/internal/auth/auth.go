@@ -15,7 +15,8 @@ import (
 const issuer = "roomflow"
 
 type Claims struct {
-	Role string `json:"role"`
+	Role  string `json:"role"`
+	Scope string `json:"scope,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -30,10 +31,15 @@ func NewManager(secret string, ttl time.Duration) *Manager {
 
 // Issue returns the signed token and its lifetime in seconds.
 func (m *Manager) Issue(userID int64, role string) (string, int, error) {
+	return m.issue(userID, role, "", m.ttl)
+}
+
+func (m *Manager) issue(userID int64, role, scope string, ttl time.Duration) (string, int, error) {
 	now := time.Now()
-	expiresAt := now.Add(m.ttl)
+	expiresAt := now.Add(ttl)
 	claims := Claims{
-		Role: role,
+		Role:  role,
+		Scope: scope,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   strconv.FormatInt(userID, 10),
 			Issuer:    issuer,
@@ -46,7 +52,7 @@ func (m *Manager) Issue(userID int64, role string) (string, int, error) {
 	if err != nil {
 		return "", 0, fmt.Errorf("sign token: %w", err)
 	}
-	return signed, int(m.ttl.Seconds()), nil
+	return signed, int(ttl.Seconds()), nil
 }
 
 func (m *Manager) Parse(raw string) (*Claims, error) {
@@ -61,6 +67,9 @@ func (m *Manager) Parse(raw string) (*Claims, error) {
 	)
 	if err != nil || !token.Valid {
 		return nil, errors.New("invalid token")
+	}
+	if claims.Scope != "" && claims.Scope != AgentReadScope {
+		return nil, errors.New("invalid scope")
 	}
 	if _, err := strconv.ParseInt(claims.Subject, 10, 64); err != nil {
 		return nil, errors.New("invalid subject")

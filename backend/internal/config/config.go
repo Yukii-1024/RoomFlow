@@ -12,11 +12,14 @@ import (
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	JWTSecret   string
-	JWTExpiry   time.Duration
-	CORSOrigin  string
+	Port         string
+	DatabaseURL  string
+	JWTSecret    string
+	JWTExpiry    time.Duration
+	CORSOrigin   string
+	AgentBaseURL string
+	AgentAPIKey  string
+	AgentModel   string
 }
 
 // Load reads .env (if present) and then the process environment.
@@ -24,11 +27,14 @@ func Load() (Config, error) {
 	loadDotEnv(".env")
 
 	cfg := Config{
-		Port:        env("PORT", "8080"),
-		DatabaseURL: env("DATABASE_URL", ""),
-		JWTSecret:   env("JWT_SECRET", ""),
-		JWTExpiry:   time.Duration(envInt("JWT_EXPIRES_IN", 7200)) * time.Second,
-		CORSOrigin:  env("CORS_ALLOWED_ORIGIN", "*"),
+		Port:         env("PORT", "8080"),
+		DatabaseURL:  env("DATABASE_URL", ""),
+		JWTSecret:    env("JWT_SECRET", ""),
+		JWTExpiry:    time.Duration(envInt("JWT_EXPIRES_IN", 7200)) * time.Second,
+		CORSOrigin:   env("CORS_ALLOWED_ORIGIN", "*"),
+		AgentBaseURL: strings.TrimSpace(env("AGENT_BASE_URL", "")),
+		AgentAPIKey:  strings.TrimSpace(env("AGENT_API_KEY", "")),
+		AgentModel:   strings.TrimSpace(env("AGENT_MODEL", "")),
 	}
 
 	if cfg.DatabaseURL == "" {

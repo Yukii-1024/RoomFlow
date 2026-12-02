@@ -4,7 +4,6 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Yukii-1024/RoomFlow/backend/internal/auth"
@@ -24,15 +23,9 @@ func Chain(h http.Handler, mws ...Middleware) http.Handler {
 func Auth(tokens *auth.Manager) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			header := r.Header.Get("Authorization")
-			scheme, token, ok := strings.Cut(header, " ")
-			if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
-				httpx.WriteError(w, httpx.Unauthorized("请先登录"))
-				return
-			}
-			claims, err := tokens.Parse(strings.TrimSpace(token))
+			claims, err := requestClaims(r, tokens)
 			if err != nil {
-				httpx.WriteError(w, httpx.Unauthorized("登录状态已失效，请重新登录"))
+				httpx.WriteError(w, err)
 				return
 			}
 			p := httpx.Principal{UserID: claims.UserID(), Role: claims.Role}

@@ -4,10 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "dev": "vite --mode customer",
+    "dev:manager": "vite --mode manager",
+    "build": "vue-tsc --noEmit && vite build --mode customer && vite build --mode manager",
+    "build:customer": "vue-tsc --noEmit && vite build --mode customer",
+    "build:manager": "vue-tsc --noEmit && vite build --mode manager",
     "typecheck": "vue-tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview --mode customer",
+    "preview:manager": "vite preview --mode manager"
   },
   "dependencies": {
     "lucide-vue-next": "^1.0.0",

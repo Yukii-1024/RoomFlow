@@ -15,7 +15,7 @@ function go(p: number) {
 
 <template>
   <nav v-if="total > pageSize" class="pager" aria-label="分页">
-    <span class="pager-info text-secondary">第 {{ page }} / {{ pageCount }} 页，共 {{ total }} 条</span>
+    <span class="pager-info">共 <span class="num">{{ total }}</span> 条 · 第 <span class="num">{{ page }} / {{ pageCount }}</span> 页</span>
     <div class="row" style="gap: 4px">
       <button class="pager-btn" :disabled="page <= 1" aria-label="上一页" @click="go(page - 1)">
         <ChevronLeft :size="14" />
@@ -29,6 +29,7 @@ function go(p: number) {
 
 <style scoped>
 .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; }
+.pager-info { color: var(--text-tertiary); }
 .pager-btn {
   display: inline-flex;
   align-items: center;
@@ -40,6 +41,6 @@ function go(p: number) {
   background: var(--surface);
   color: var(--text-secondary);
 }
-.pager-btn:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
+.pager-btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--text-tertiary); color: var(--text); }
 .pager-btn:disabled { opacity: 0.4; }
 </style>

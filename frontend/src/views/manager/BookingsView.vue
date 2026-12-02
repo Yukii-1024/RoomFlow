@@ -5,6 +5,7 @@ import { LogIn, LogOut, Search } from 'lucide-vue-next'
 import { api, type Booking, type Room } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
+import Segmented from '@/components/ui/Segmented.vue'
 import Table from '@/components/ui/Table.vue'
 import Tag from '@/components/ui/Tag.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -32,6 +33,7 @@ const STATUS_OPTIONS = [
 ]
 
 const status = ref<string>(typeof route.query.status === 'string' ? route.query.status : '')
+const keyword = ref('')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
@@ -41,7 +43,13 @@ const loading = ref(true)
 async function load() {
   loading.value = true
   try {
-    const res = await api.listManagedBookings({ hotel_id: hotelId(), status: status.value || undefined, page: page.value, page_size: pageSize })
+    const res = await api.listManagedBookings({
+      hotel_id: hotelId(),
+      status: status.value || undefined,
+      booking_no: keyword.value.trim() || undefined,
+      page: page.value,
+      page_size: pageSize,
+    })
     bookings.value = res.items
     total.value = res.total
   } catch (e) {
@@ -49,6 +57,11 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function search() {
+  page.value = 1
+  load()
 }
 
 watch(status, () => {
@@ -143,11 +156,21 @@ onMounted(async () => {
         <h1>订单</h1>
         <p class="desc">{{ hotel?.name }} · 共 {{ total }} 条</p>
       </div>
-      <Select v-model="status" :options="STATUS_OPTIONS" style="width: 160px" />
     </div>
 
-    <div v-if="loading"><Loading /></div>
-    <EmptyState v-else-if="bookings.length === 0" :icon="Search" title="没有符合条件的订单" />
+    <div class="toolbar">
+      <Segmented v-model="status" :options="STATUS_OPTIONS" label="订单状态" />
+      <div class="search">
+        <form class="search-form" role="search" @submit.prevent="search">
+          <input v-model="keyword" type="search" class="control" placeholder="订单号" aria-label="按订单号查找" />
+          <Button type="submit">查询</Button>
+        </form>
+        <span class="text-sm text-tertiary num">共 {{ total }} 条</span>
+      </div>
+    </div>
+
+    <div v-if="loading"><Loading text="正在加载订单…" /></div>
+    <EmptyState v-else-if="bookings.length === 0" :icon="Search" title="没有符合条件的订单" description="切换状态筛选，或等待新订单。" />
 
     <div v-else class="table-wrap">
       <Table>
@@ -181,7 +204,7 @@ onMounted(async () => {
           <td class="text-right num">{{ formatMoney(b.total_amount) }}</td>
           <td><Tag :tone="BOOKING_STATUS[b.status].tone" dot>{{ BOOKING_STATUS[b.status].label }}</Tag></td>
           <td class="text-right">
-            <div class="row" style="justify-content: flex-end; gap: 6px">
+            <div class="row actions">
               <Button v-if="canCheckIn(b)" size="sm" variant="primary" @click="openCheckIn(b)"><LogIn :size="13" />办理入住</Button>
               <Button v-else-if="b.status === 'checked_in'" size="sm" @click="checkOutTarget = b"><LogOut :size="13" />办理退房</Button>
               <span v-else-if="b.status === 'confirmed'" class="text-xs text-tertiary">未到入住日</span>
@@ -195,7 +218,7 @@ onMounted(async () => {
     <!-- 入住 -->
     <Modal :open="checkInOpen" title="办理入住" width="440px" :close-on-backdrop="!checkInBusy" @close="checkInOpen = false">
       <div v-if="checkInTarget" class="col" style="gap: 16px">
-        <dl class="dl">
+        <dl class="dl dl--compact">
           <dt>订单</dt><dd class="mono">{{ checkInTarget.booking_no }}</dd>
           <dt>客人</dt><dd>{{ checkInTarget.contact_name }} · {{ checkInTarget.guests }} 位</dd>
           <dt>房型</dt><dd>{{ checkInTarget.room_type_name }}</dd>
@@ -225,9 +248,9 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.cell-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-.dl { display: grid; grid-template-columns: 72px 1fr; gap: 8px 12px; margin: 0; font-size: 13px; }
-.dl dt { color: var(--text-secondary); }
-.dl dd { margin: 0; }
+.toolbar { margin-bottom: 16px; }
+.search { display: flex; align-items: center; gap: 16px; }
+.search-form { display: flex; align-items: center; gap: 6px; }
+.search-form .control { width: 200px; }
+.actions { justify-content: flex-end; gap: 6px; }
 </style>

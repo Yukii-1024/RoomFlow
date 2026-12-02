@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Yukii-1024/RoomFlow/backend/internal/agent"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/auth"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/config"
 	"github.com/Yukii-1024/RoomFlow/backend/internal/database"
@@ -53,14 +54,20 @@ func run(logger *slog.Logger) error {
 	}
 
 	tokens := auth.NewManager(cfg.JWTSecret, cfg.JWTExpiry)
-	handler := server.New(tokens, pool, cfg.CORSOrigin, logger)
+	handler := server.New(tokens, pool, cfg.CORSOrigin, logger, agent.Config{
+		BaseURL:    cfg.AgentBaseURL,
+		APIKey:     cfg.AgentAPIKey,
+		Model:      cfg.AgentModel,
+		BackendURL: "http://127.0.0.1:" + cfg.Port,
+		Timeout:    60 * time.Second,
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      90 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

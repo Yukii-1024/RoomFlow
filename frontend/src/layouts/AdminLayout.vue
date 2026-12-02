@@ -1,58 +1,63 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import {
   BedDouble,
   Building2,
   CalendarCheck,
-  ChevronDown,
+  Check,
+  ChevronsUpDown,
   DoorOpen,
   LayoutDashboard,
   LogOut,
+  MessageSquareText,
   Settings,
 } from 'lucide-vue-next'
-import { api, type Hotel } from '@/api'
 import { useAuth } from '@/stores/auth'
-import { toast } from '@/components/ui/toast'
-import { errorMessage } from '@/utils/error'
+import { useManagedHotels } from '@/views/manager/useManagedHotels'
+import Brand from '@/components/Brand.vue'
+import Button from '@/components/ui/Button.vue'
+import { agentOpen, toggleAgent } from '@/stores/agent'
 
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
 
-const hotels = ref<Hotel[]>([])
+const { hotels, loading, failed, loadHotels } = useManagedHotels(() => Number(route.params.hotelId))
 const hotelMenuOpen = ref(false)
+const switchEl = ref<HTMLElement | null>(null)
 
-// 管理端所有页面都以 /manager/:hotelId/... 开头，酒店 ID 来自路由。
+// 内容区独立滚动；切换页面时滚回顶部
+const mainEl = ref<HTMLElement | null>(null)
+watch(() => route.path, () => mainEl.value?.scrollTo({ top: 0 }))
+
+// 独立管理端的单店路径为 /hotels/:hotelId/...。
 const currentHotelId = computed(() => {
   const id = Number(route.params.hotelId)
   return Number.isInteger(id) && id > 0 ? id : null
 })
 const currentHotel = computed(() => hotels.value.find((h) => h.id === currentHotelId.value) ?? null)
 
-async function loadHotels() {
-  try {
-    const res = await api.listManagedHotels()
-    hotels.value = res.items
-  } catch (e) {
-    toast.error(errorMessage(e, '加载酒店列表失败'))
-  }
-}
-
-// 登录态确认后加载；auth.load() 在守卫中调用，这里监听 user 变化即可。
-watch(
-  () => auth.user.value?.id,
-  (id) => {
-    if (id) loadHotels()
-    else hotels.value = []
-  },
-  { immediate: true },
-)
 
 async function switchHotel(id: number) {
   hotelMenuOpen.value = false
   await router.push({ name: 'manager-dashboard', params: { hotelId: id } })
 }
+
+function onDocClick(e: MouseEvent) {
+  if (hotelMenuOpen.value && switchEl.value && !switchEl.value.contains(e.target as Node)) hotelMenuOpen.value = false
+}
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') hotelMenuOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  document.addEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onKey)
+})
 
 async function onLogout() {
   auth.logout()
@@ -74,125 +79,145 @@ function hotelPath(name: string) {
 
 <template>
   <div class="admin">
-    <aside class="admin-side">
-      <RouterLink :to="{ name: 'manager' }" class="admin-brand">
-        <span class="admin-brand-mark">RF</span>
-        <span class="admin-brand-text">
-          <strong>RoomFlow</strong>
-          <small>管理端</small>
-        </span>
+    <aside class="side">
+      <RouterLink :to="{ name: 'manager' }" class="side-brand">
+        <Brand suffix="管理端" />
       </RouterLink>
 
-      <div v-if="hotels.length" class="hotel-switch" :class="{ 'hotel-switch--open': hotelMenuOpen }">
-        <button class="hotel-switch-btn" :aria-expanded="hotelMenuOpen" @click="hotelMenuOpen = !hotelMenuOpen">
-          <Building2 :size="14" class="text-tertiary" />
-          <span class="grow hotel-switch-name">{{ currentHotel?.name ?? '选择酒店' }}</span>
-          <ChevronDown :size="14" class="text-tertiary" />
+      <div v-if="hotels.length" ref="switchEl" class="switch">
+        <button
+          class="switch-btn"
+          :aria-expanded="hotelMenuOpen"
+          aria-haspopup="listbox"
+          @click="hotelMenuOpen = !hotelMenuOpen"
+        >
+          <span class="grow switch-text">
+            <span class="switch-name">{{ currentHotel?.name ?? '选择酒店' }}</span>
+            <span v-if="currentHotel" class="switch-meta">
+              <i class="status-dot" :class="{ 'status-dot--on': currentHotel.status === 'active' }" />
+              {{ currentHotel.city }} · {{ currentHotel.status === 'active' ? '已上架' : '未上架' }}
+            </span>
+          </span>
+          <ChevronsUpDown :size="14" class="text-tertiary" />
         </button>
-        <ul v-if="hotelMenuOpen" class="hotel-switch-list">
+        <ul v-if="hotelMenuOpen" class="switch-list" role="listbox">
           <li v-for="h in hotels" :key="h.id">
-            <button :class="{ active: h.id === currentHotelId }" @click="switchHotel(h.id)">{{ h.name }}</button>
+            <button role="option" :aria-selected="h.id === currentHotelId" @click="switchHotel(h.id)">
+              <span class="grow">{{ h.name }}<span class="switch-list-city">{{ h.city }}</span></span>
+              <Check v-if="h.id === currentHotelId" :size="14" />
+            </button>
+          </li>
+          <li class="switch-list-foot">
+            <RouterLink :to="{ name: 'manager' }" @click="hotelMenuOpen = false">全部酒店</RouterLink>
           </li>
         </ul>
       </div>
 
-      <nav class="admin-nav" aria-label="管理导航">
-        <template v-if="currentHotelId">
+      <nav class="side-nav" aria-label="管理导航">
+        <RouterLink :to="{ name: 'manager' }" class="nav-item" :class="{ 'nav-item--active': route.name === 'manager' }">
+          <Building2 :size="16" :stroke-width="1.75" />
+          我的酒店
+        </RouterLink>
+        <template v-if="currentHotel">
+          <p class="nav-group">{{ currentHotel.name }}</p>
           <RouterLink
             v-for="item in nav"
             :key="item.name"
             :to="hotelPath(item.name)"
-            class="admin-nav-link"
-            :class="{ 'admin-nav-link--active': route.name === item.name }"
+            class="nav-item"
+            :class="{ 'nav-item--active': route.name === item.name }"
           >
-            <component :is="item.icon" :size="16" />
+            <component :is="item.icon" :size="16" :stroke-width="1.75" />
             {{ item.label }}
           </RouterLink>
         </template>
       </nav>
 
-      <div class="admin-side-foot">
-        <div class="admin-user">
-          <span class="admin-user-name">{{ auth.user.value?.name }}</span>
+      <div class="side-tools">
+        <button
+          type="button"
+          class="nav-item nav-item--button"
+          :class="{ 'nav-item--on': agentOpen }"
+          :aria-pressed="agentOpen"
+          @click="toggleAgent"
+        >
+          <MessageSquareText :size="16" :stroke-width="1.75" />
+          Agent 助手
+        </button>
+      </div>
+
+      <div class="side-foot">
+        <div class="side-user">
+          <span class="side-user-name">{{ auth.user.value?.name }}</span>
           <span class="text-xs text-tertiary">酒店管理者</span>
         </div>
-        <button class="admin-nav-link" @click="onLogout">
-          <LogOut :size="16" />
-          退出登录
+        <button class="icon-btn" aria-label="退出登录" title="退出登录" @click="onLogout">
+          <LogOut :size="15" />
         </button>
       </div>
     </aside>
 
-    <main class="admin-main">
-      <RouterView v-if="currentHotelId || route.name === 'manager'" />
-      <div v-else class="admin-main-empty">
-        <p class="text-secondary">请从左侧选择要管理的酒店。</p>
+    <main ref="mainEl" class="main">
+      <div v-if="loading" class="main-empty text-tertiary">正在加载我的酒店…</div>
+      <div v-else-if="failed" class="main-empty">
+        <p>加载酒店失败，请检查网络或后端服务后重试。</p>
+        <Button size="sm" @click="loadHotels">重新加载</Button>
+      </div>
+      <RouterView
+        v-else-if="auth.user.value && (currentHotel || route.name === 'manager')"
+        :key="`${auth.user.value.id}:${currentHotelId ?? 'list'}:${String(route.name)}`"
+      />
+      <div v-else class="main-empty">
+        <p class="text-secondary">酒店不存在或你无权管理这家酒店。</p>
+        <Button size="sm" :to="{ name: 'manager' }">返回我的酒店</Button>
       </div>
     </main>
   </div>
 </template>
 
 <style scoped>
-.admin { display: flex; min-height: 100vh; background: var(--bg); }
+.admin { display: flex; height: 100%; background: var(--bg); }
 
-.admin-side {
-  width: 232px;
+.side {
+  width: 224px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
+  background: var(--surface-muted);
   border-right: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  height: 100vh;
+  height: 100%;
+  user-select: none;
 }
 
-.admin-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-  text-decoration: none;
-}
-.admin-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  background: var(--text);
-  color: var(--surface);
-  font-size: 11px;
-  font-weight: 700;
-}
-.admin-brand-text { display: flex; flex-direction: column; line-height: 1.2; }
-.admin-brand-text strong { font-size: 14px; }
-.admin-brand-text small { font-size: 11px; color: var(--text-tertiary); }
+.side-brand { display: flex; align-items: center; height: var(--appbar-h); padding: 0 20px; text-decoration: none; cursor: default; }
+.side-brand:hover { text-decoration: none; }
 
-.hotel-switch { position: relative; padding: 12px; border-bottom: 1px solid var(--border); }
-.hotel-switch-btn {
+/* ---- 酒店切换 ---- */
+.switch { position: relative; padding: 0 12px 12px; }
+.switch-btn {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  font-size: 13px;
   text-align: left;
+  transition: border-color 0.12s;
 }
-.hotel-switch-btn:hover { border-color: var(--border-strong); background: var(--surface-muted); }
-.hotel-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hotel-switch-list {
+.switch-btn:hover { border-color: var(--border-strong); }
+.switch-text { display: flex; flex-direction: column; gap: 1px; }
+.switch-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-meta { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-tertiary); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
+.status-dot--on { background: var(--success); }
+
+.switch-list {
   position: absolute;
   left: 12px;
   right: 12px;
-  top: calc(100% - 4px);
+  top: calc(100% - 8px);
   z-index: 10;
   margin: 0;
   padding: 4px;
@@ -202,42 +227,82 @@ function hotelPath(name: string) {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
 }
-.hotel-switch-list button {
-  display: block;
+.switch-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   text-align: left;
   font-size: 13px;
 }
-.hotel-switch-list button:hover { background: var(--surface-muted); }
-.hotel-switch-list button.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.switch-list button:hover { background: var(--surface-muted); }
+.switch-list-city { margin-left: 6px; color: var(--text-tertiary); font-size: 12px; }
+.switch-list-foot { margin-top: 4px; padding: 6px 8px 2px; border-top: 1px solid var(--border); font-size: 12px; }
 
-.admin-nav { display: flex; flex-direction: column; gap: 2px; padding: 12px; flex: 1; }
-.admin-nav-link {
+/* ---- 导航 ---- */
+.side-nav { display: flex; flex-direction: column; gap: 1px; padding: 4px 12px; flex: 1; overflow-y: auto; }
+.nav-group {
+  margin: 14px 10px 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-tools { padding: 8px 12px; }
+.nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
   height: 34px;
   padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+  cursor: default;
+  transition: background-color 0.12s, color 0.12s;
+}
+.nav-item--button { width: 100%; border: 0; background: transparent; text-align: left; }
+.nav-item--on, .nav-item--on:hover { background: var(--accent-soft); color: var(--accent-text); }
+.nav-item:hover { color: var(--text); background: rgba(29, 28, 26, 0.04); text-decoration: none; }
+.nav-item--active,
+.nav-item--active:hover {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px;
+  padding: 12px 4px 16px 8px;
+  border-top: 1px solid var(--border);
+}
+.side-user { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
+.side-user-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
-  font-size: 14px;
-  text-align: left;
-  text-decoration: none;
-  width: 100%;
+  color: var(--text-tertiary);
 }
-.admin-nav-link:hover { background: var(--surface-muted); color: var(--text); text-decoration: none; }
-.admin-nav-link--active { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.icon-btn:hover { background: rgba(29, 28, 26, 0.06); color: var(--text); }
 
-.admin-side-foot { padding: 12px; border-top: 1px solid var(--border); }
-.admin-user { display: flex; flex-direction: column; padding: 4px 10px 8px; }
-.admin-user-name { font-size: 13px; font-weight: 500; }
+.main { flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding: 0 32px; }
+.main > :deep(.page) { max-width: 1280px; }
+.main-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 48px 0; }
 
-.admin-main { flex: 1; min-width: 0; padding: 24px 28px 48px; }
-.admin-main-empty { padding: 48px; }
 </style>

@@ -24,36 +24,33 @@ const icons = { success: CheckCircle2, error: XCircle, info: Info }
 <style scoped>
 .toasts {
   position: fixed;
-  top: 16px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   gap: 8px;
-  width: min(420px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 32px));
   pointer-events: none;
 }
 
+/* 墨色提示条：与页面内容明确区分，颜色只落在状态图标上 */
 .toast {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left-width: 3px;
+  padding: 10px 10px 10px 14px;
+  background: var(--ink);
+  color: #f6f5f2;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
   font-size: 14px;
   pointer-events: auto;
 }
-.toast--success { border-left-color: var(--success); }
-.toast--success .toast-icon { color: var(--success); }
-.toast--error { border-left-color: var(--danger); }
-.toast--error .toast-icon { color: var(--danger); }
-.toast--info { border-left-color: var(--accent); }
-.toast--info .toast-icon { color: var(--accent); }
+.toast--success .toast-icon { color: #8cc79a; }
+.toast--error .toast-icon { color: #f0a094; }
+.toast--info .toast-icon { color: #9cc7d3; }
 
 .toast-close {
   display: inline-flex;
@@ -64,10 +61,10 @@ const icons = { success: CheckCircle2, error: XCircle, info: Info }
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-tertiary);
+  color: rgba(246, 245, 242, 0.6);
 }
-.toast-close:hover { background: var(--surface-muted); color: var(--text); }
+.toast-close:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 
 .toast-enter-active, .toast-leave-active { transition: opacity 0.15s, transform 0.15s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-6px); }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(6px); }
 </style>

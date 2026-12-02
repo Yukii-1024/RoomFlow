@@ -20,9 +20,6 @@ const props = defineProps<{ hotelId: string }>()
 const hotelId = () => Number(props.hotelId)
 const { hotel, loadHotels } = useManagedHotels(hotelId)
 
-// 管理端需要看到停用房型；公开接口只返回启用的，所以走 rooms 接口拿不到房型列表，
-// 这里用 listRoomTypes（公开）+ 单个 PATCH 后本地维护。后端没有 /manager/room-types 列表接口，
-// 停用的房型只能通过 hotel 设置页或已知 ID 访问 [已知限制]。
 const types = ref<RoomType[]>([])
 const loading = ref(true)
 
@@ -31,7 +28,7 @@ const FEATURES = Object.keys(FEATURE_LABELS)
 async function load() {
   loading.value = true
   try {
-    types.value = (await api.listRoomTypes(hotelId())).items
+    types.value = (await api.listManagedRoomTypes(hotelId())).items
   } catch (e) {
     reportError(e, '加载房型失败')
   } finally {
@@ -58,6 +55,7 @@ const form = ref<Form>(blank())
 const errors = ref<{ base_price?: string; max_guests?: string; area?: string }>({})
 
 const isEdit = computed(() => editing.value !== null)
+const activeCount = computed(() => types.value.filter((t) => t.status === 'active').length)
 
 function toggle(list: string[], key: string) {
   const i = list.indexOf(key)
@@ -155,12 +153,25 @@ onMounted(async () => {
     <div class="page-header">
       <div>
         <h1>房型</h1>
-        <p class="desc">{{ hotel?.name }} · {{ types.length }} 个启用中的房型</p>
+        <p class="desc">{{ hotel?.name }} · 共 {{ types.length }} 个房型（含停用）</p>
       </div>
       <Button variant="primary" @click="openCreate"><Plus :size="14" />新增房型</Button>
     </div>
 
-    <div v-if="loading"><Loading /></div>
+    <p class="hint text-secondary text-sm">
+      创建并启用房型后，
+      <RouterLink :to="{ name: 'manager-rooms', params: { hotelId: props.hotelId } }">继续添加客房</RouterLink>，
+      再到 <RouterLink :to="{ name: 'manager-hotel', params: { hotelId: props.hotelId } }">酒店设置上架</RouterLink>。
+    </p>
+
+    <div class="toolbar">
+      <span class="text-sm text-secondary">
+        启用 <span class="num">{{ activeCount }}</span> · 停用 <span class="num">{{ types.length - activeCount }}</span>
+      </span>
+      <span class="text-sm text-tertiary">启用中的房型才会展示给顾客</span>
+    </div>
+
+    <div v-if="loading"><Loading text="正在加载房型…" /></div>
     <EmptyState v-else-if="types.length === 0" title="还没有房型" description="房型是顾客预订的单位，例如「豪华大床房」。">
       <Button variant="primary" size="sm" @click="openCreate">新增房型</Button>
     </EmptyState>
@@ -180,16 +191,16 @@ onMounted(async () => {
         </template>
         <tr v-for="t in types" :key="t.id">
           <td>
-            <div><strong>{{ t.name }}</strong></div>
+            <div class="cell-main">{{ t.name }}</div>
             <div class="cell-sub clamp">{{ t.description || '—' }}</div>
           </td>
           <td class="num">{{ formatMoney(t.base_price) }}</td>
           <td class="num">{{ t.max_guests }} 人</td>
           <td class="num">{{ t.area ? `${t.area} m²` : '—' }}</td>
           <td class="cell-sub" style="max-width: 260px">{{ labelList([...t.amenities, ...t.features], { ...AMENITY_LABELS, ...FEATURE_LABELS }).join(' · ') || '—' }}</td>
-          <td><Tag :tone="ROOM_TYPE_STATUS[t.status].tone">{{ ROOM_TYPE_STATUS[t.status].label }}</Tag></td>
+          <td><Tag :tone="ROOM_TYPE_STATUS[t.status].tone" dot>{{ ROOM_TYPE_STATUS[t.status].label }}</Tag></td>
           <td class="text-right">
-            <div class="row" style="justify-content: flex-end; gap: 6px">
+            <div class="row actions">
               <Button size="sm" variant="ghost" :disabled="statusBusy === t.id" @click="toggleStatus(t)">{{ t.status === 'active' ? '停用' : '启用' }}</Button>
               <Button size="sm" variant="ghost" @click="openEdit(t)">编辑</Button>
             </div>
@@ -198,30 +209,34 @@ onMounted(async () => {
       </Table>
     </div>
 
-    <Modal :open="editOpen" :title="isEdit ? '编辑房型' : '新增房型'" width="560px" :close-on-backdrop="!saving" @close="editOpen = false">
+    <Modal :open="editOpen" :title="isEdit ? '编辑房型' : '新增房型'" width="600px" :close-on-backdrop="!saving" @close="editOpen = false">
       <div class="form-grid">
         <Input v-model="form.name" label="名称" required :maxlength="100" placeholder="例如：豪华大床房" />
         <Input v-model="form.base_price" label="基础价格（元 / 晚）" required placeholder="328.00" :error="errors.base_price" inputmode="decimal" />
         <Input v-model="form.max_guests" label="最多入住人数" required :error="errors.max_guests" inputmode="numeric" />
         <Input v-model="form.area" label="面积（㎡，选填）" :error="errors.area" inputmode="decimal" />
         <div class="span-2">
-          <Textarea v-model="form.description" label="描述" :rows="3" :maxlength="2000" placeholder="例如：配备 1.8 米大床，面向西湖" />
+          <Textarea v-model="form.description" label="描述" :rows="3" :maxlength="2000" placeholder="请输入床型、空间与配套介绍" />
         </div>
 
         <fieldset class="span-2 check-group">
           <legend>设施</legend>
-          <label v-for="a in AMENITIES" :key="a" class="check">
-            <input type="checkbox" :checked="form.amenities.includes(a)" @change="toggle(form.amenities, a)" />
-            {{ AMENITY_LABELS[a] }}
-          </label>
+          <div class="check-grid">
+            <label v-for="a in AMENITIES" :key="a" class="check">
+              <input type="checkbox" :checked="form.amenities.includes(a)" @change="toggle(form.amenities, a)" />
+              {{ AMENITY_LABELS[a] }}
+            </label>
+          </div>
         </fieldset>
 
         <fieldset class="span-2 check-group">
           <legend>房间特征</legend>
-          <label v-for="f in FEATURES" :key="f" class="check">
-            <input type="checkbox" :checked="form.features.includes(f)" @change="toggle(form.features, f)" />
-            {{ FEATURE_LABELS[f] }}
-          </label>
+          <div class="check-grid">
+            <label v-for="f in FEATURES" :key="f" class="check">
+              <input type="checkbox" :checked="form.features.includes(f)" @change="toggle(form.features, f)" />
+              {{ FEATURE_LABELS[f] }}
+            </label>
+          </div>
         </fieldset>
       </div>
       <p v-if="isEdit" class="text-xs text-tertiary" style="margin-top: 12px">修改价格只影响之后创建的订单，已有订单金额不变。</p>
@@ -234,15 +249,26 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.cell-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.hint { margin-bottom: 16px; }
 .clamp { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { justify-content: flex-end; gap: 6px; }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .span-2 { grid-column: span 2; }
 
-.check-group { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.check-group {
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
 .check-group legend { padding: 0 4px; font-size: 12px; color: var(--text-secondary); }
-.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-.check input { accent-color: var(--accent); margin: 0; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 16px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.check input { margin: 0; accent-color: var(--accent); }
+
+@media (max-width: 560px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .span-2 { grid-column: auto; }
+}
 </style>

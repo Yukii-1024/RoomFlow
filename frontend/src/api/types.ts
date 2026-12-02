@@ -103,6 +103,74 @@ export interface Quote {
   total: string
 }
 
+export interface AgentStatus {
+  enabled: boolean
+  framework: 'eino'
+  model: string
+  message: string
+}
+
+export interface AgentMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AgentChatRequest {
+  message: string
+  history?: AgentMessage[]
+  hotel_id?: number
+}
+
+export interface StayOption {
+  hotel_id: number
+  hotel_name: string
+  city: string
+  address: string
+  room_type_id: number
+  room_type_name: string
+  check_in: string
+  check_out: string
+  guests: number
+  max_guests: number
+  available_count: number
+  facilities: string[]
+  amenities: string[]
+  features: string[]
+  quote: Quote
+  match_notes: string[]
+}
+
+export interface OrderSummary {
+  id: number
+  booking_no: string
+  status: BookingStatus
+  hotel_id: number
+  hotel_name: string
+  room_type_id: number
+  room_type_name: string
+  check_in: string
+  check_out: string
+  guests: number
+  currency: string
+  total_amount: string
+}
+
+export interface OrderGroup {
+  hotel_id?: number
+  items: OrderSummary[]
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface ChatResponse {
+  reply: string
+  options: StayOption[]
+  orders: OrderGroup[]
+  draft: StayOption | null
+  tools_used: string[]
+}
+
 export interface Booking {
   id: number
   booking_no: string

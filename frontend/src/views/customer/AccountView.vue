@@ -57,25 +57,27 @@ async function changePassword() {
     </div>
 
     <div class="settings">
-      <section class="settings-section">
-        <h3>个人资料</h3>
-        <form class="col" style="gap: 12px; max-width: 420px" @submit.prevent="saveProfile">
+      <section class="block">
+        <h2 class="block-title">个人资料</h2>
+        <form class="form" @submit.prevent="saveProfile">
           <Input :model-value="auth.user.value?.email ?? ''" label="邮箱" disabled hint="邮箱用于登录，暂不支持修改" />
           <Input v-model="profile.name" label="姓名" required :maxlength="100" />
           <Input v-model="profile.phone" label="手机号" :maxlength="32" />
-          <div><Button type="submit" variant="primary" :disabled="savingProfile">{{ savingProfile ? '保存中…' : '保存修改' }}</Button></div>
+          <div class="form-action">
+            <Button type="submit" variant="primary" :disabled="savingProfile">{{ savingProfile ? '保存中…' : '保存修改' }}</Button>
+          </div>
         </form>
       </section>
 
-      <hr class="divider" />
-
-      <section class="settings-section">
-        <h3>修改密码</h3>
-        <form class="col" style="gap: 12px; max-width: 420px" @submit.prevent="changePassword">
+      <section class="block">
+        <h2 class="block-title">修改密码</h2>
+        <form class="form" @submit.prevent="changePassword">
           <Input v-model="pwd.current" type="password" label="当前密码" autocomplete="current-password" required :error="pwdErrors.current" />
           <Input v-model="pwd.next" type="password" label="新密码" autocomplete="new-password" hint="至少 8 位" required :error="pwdErrors.next" />
           <Input v-model="pwd.confirm" type="password" label="确认新密码" autocomplete="new-password" required :error="pwdErrors.confirm" />
-          <div><Button type="submit" variant="primary" :disabled="savingPwd">{{ savingPwd ? '提交中…' : '修改密码' }}</Button></div>
+          <div class="form-action">
+            <Button type="submit" variant="primary" :disabled="savingPwd">{{ savingPwd ? '提交中…' : '修改密码' }}</Button>
+          </div>
         </form>
       </section>
     </div>
@@ -83,6 +85,10 @@ async function changePassword() {
 </template>
 
 <style scoped>
-.settings { max-width: 720px; display: flex; flex-direction: column; gap: 20px; }
-.settings-section h3 { margin-bottom: 12px; }
+.settings { max-width: 480px; }
+.block { padding: 24px 0; }
+.block:first-child { padding-top: 4px; }
+
+.form { display: flex; flex-direction: column; gap: 14px; }
+.form-action { margin-top: 4px; display: flex; }
 </style>

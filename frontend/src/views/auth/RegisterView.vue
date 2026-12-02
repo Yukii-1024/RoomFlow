@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/stores/auth'
 import { reportError } from '@/utils/error'
+import { appRole, homeRouteName } from '@/app'
 
 const auth = useAuth()
 const router = useRouter()
@@ -28,7 +29,7 @@ async function onSubmit() {
   submitting.value = true
   try {
     await auth.register({ email: form.email.trim(), password: form.password, name: form.name.trim(), phone: form.phone })
-    await router.replace({ name: 'home' })
+    await router.replace({ name: homeRouteName })
   } catch (e) {
     reportError(e, '注册失败')
   } finally {
@@ -38,7 +39,10 @@ async function onSubmit() {
 </script>
 
 <template>
-  <AuthLayout title="注册" subtitle="创建顾客账号，在线预订房间">
+  <AuthLayout
+    :title="appRole === 'manager' ? '注册管理者账号' : '注册顾客账号'"
+    :subtitle="appRole === 'manager' ? '注册后创建自己的酒店，添加房型、客房并上架' : '创建顾客账号，在线预订房间'"
+  >
     <form class="col" novalidate @submit.prevent="onSubmit">
       <Input v-model="form.name" label="姓名" placeholder="张三" autocomplete="name" required :error="errors.name" />
       <Input v-model="form.email" type="email" label="邮箱" placeholder="you@example.com" autocomplete="email" required :error="errors.email" />

@@ -13,12 +13,12 @@
 | ------- | ---- | -------------- |
 | 用户与认证   | 5    | 注册、登录、个人信息     |
 | 酒店管理    | 6    | 酒店查询、信息维护      |
-| 房型管理    | 5    | 房型、价格、配置       |
-| 客房与房态   | 6    | 具体房间及房态维护      |
+| 房型管理    | 6    | 房型、价格、配置       |
+| 客房与房态   | 7    | 具体房间及房态维护      |
 | 可订库存与报价 | 2    | 日期范围查询、价格计算    |
 | 预订订单    | 7    | 创建、查询、取消、入住、退房 |
 | 统计分析    | 2    | 管理端概览及入住率      |
-| 合计      | 33   | 覆盖核心业务闭环       |
+| 合计      | 35   | 覆盖核心业务闭环       |
 
 以下按模块列出接口、参数及业务行为。  
 **二、接口详细设计**  
@@ -26,18 +26,26 @@
 
 | 方法    | 路径                 | 描述         | 权限  |
 | ----- | ------------------ | ---------- | --- |
-| POST  | /auth/register     | 注册顾客账号     | 公开  |
+| POST  | /auth/register     | 注册顾客或管理者账号 | 公开  |
 | POST  | /auth/login        | 登录并获取 JWT  | 公开  |
 | GET   | /users/me          | 获取当前用户资料   | 已登录 |
 | PATCH | /users/me          | 修改姓名、电话等信息 | 已登录 |
 | PATCH | /users/me/password | 修改登录密码     | 已登录 |
+
+POST /auth/register 请求包含 `email`、`password`、`name`、可选 `phone` 和 `role`。
+注册与登录的 `role` 仅支持 `customer`、`manager`；兼容已有顾客调用，省略或空字符串默认 `customer`，其他值返回 400。
+两个客户端按入口固定发送角色，管理端必须传 `manager`。同一邮箱只能注册一个账号。
+注册成功返回 201，统一响应的 `data` 为 User（`id`、`email`、`name`、`phone`、`role`、`created_at`），不包含 token。
+客户端随后显式登录，再请求 `/users/me`。登录成功的 `data` 为下述 LoginResponse。
+登录角色与账号角色不匹配返回 401 `INVALID_CREDENTIALS`，不签发 token。
 
 POST /auth/login  
 请求：  
 ```
 {
   "email": "user@example.com",
-  "password": "password123"
+  "password": "password123",
+  "role": "customer"
 }
 ```
 响应：  
@@ -53,7 +61,7 @@ POST /auth/login
   }
 }
 ```
-用户角色建议定义为 customer（顾客）和 manager（酒店管理者）。酒店管理者的酒店访问权限应通过酒店与用户的关联关系判断。  
+用户角色为 customer（顾客）和 manager（酒店管理者）。酒店管理者的酒店访问权限通过 `hotel_managers` 关联关系判断；房型、客房、订单及统计的管理接口均验证所属酒店，其他管理者无权访问。顾客只能查看、取消自己的订单。
 **2. 酒店模块**  
 
 | 方法    | 路径                       | 描述              | 权限    |
@@ -76,16 +84,26 @@ GET /hotels
 | page_size | int    | 每页数量，默认 20 |
 
 酒店列表只展示已上架的酒店。房间是否可预订，由后续日期库存查询决定。  
+新账号的管理酒店列表为空。管理者可创建多家酒店；创建酒店与关联创建者在同一事务完成，酒店默认 `inactive`。
+所属管理者可在未上架时维护酒店信息、房型和客房，准备完毕后通过状态接口上架。
+迁移只创建表结构，无默认账号、酒店或订单；没有酒店被创建并上架时，公共酒店列表返回空数组。
+
 **3. 房型管理模块**  
 房型是酒店的销售单位，例如标准大床房、双床房、景观房。一个房型可以对应多间实体客房。  
 
 | 方法    | 路径                           | 描述           | 权限    |
 | ----- | ---------------------------- | ------------ | ----- |
 | GET   | /hotels/{hotelId}/room-types | 查询酒店全部公开房型   | 公开    |
+| GET   | /manager/hotels/{hotelId}/room-types | 查询所属酒店全部房型（含停用） | 酒店管理者 |
 | GET   | /room-types/{typeId}         | 查询房型详情       | 公开    |
 | POST  | /hotels/{hotelId}/room-types | 新增房型         | 酒店管理者 |
 | PATCH | /room-types/{typeId}         | 修改房型、基础价格及配置 | 酒店管理者 |
 | PATCH | /room-types/{typeId}/status  | 启用或停用房型      | 酒店管理者 |
+
+公共房型列表和详情仅展示已上架酒店的启用房型；未上架酒店及停用房型的公共详情返回 404。
+管理端房型列表验证管理者身份及酒店所属关系，允许查询 `inactive` 酒店及 `inactive` 房型；
+成功响应的 `data` 为 `{"items": [RoomType, ...]}`，无房型时为 `{"items": []}`。
+其他管理者访问返回 403。管理端通过此接口选择房型，可在酒店上架前录入客房。
 
 POST /hotels/{hotelId}/room-types  
 ```
@@ -283,32 +301,25 @@ AND existing.check_out > requested.check_in
 创建订单需要事务保护。建议通过 PostgreSQL 的行锁或其他并发控制方案，保证同一房型的库存检查与预订写入具有一致性。  
 金额与时间  
 金额使用 NUMERIC(12,2) 存储，API 中使用十进制字符串。入住、退房日期使用 YYYY-MM-DD，系统记录时间使用带时区的时间戳。  
-**四、Agent 接口设计**  
-按照 RoomFlow 的架构，Agent 不需要专属业务接口。  
-Agent 的工作是将自然语言请求转换为现有 API 调用，再把结果组织成用户容易理解的形式。  
-例如用户说：  
-帮我找一下下周五入住、住两晚、两个人住的房间，尽量便宜一些。  
-Agent 的调用流程为：  
-* 理解日期与入住条件 解析入住日期、退房日期、人数，日期有歧义时要求用户确认。   
-* GET /hotels/{hotelId}/availability 获取符合日期和人数条件的可订房型。   
-* POST /quotes 获取不同房型的实际总价。   
-* 向用户展示客观差异 比较价格、面积、景观、是否靠近电梯等属性，由用户选择。   
-* POST /bookings 用户明确确认后，调用创建预订接口。   
-这里建议额外实现一层 Agent Tool Adapter，将后端 REST API 封装成工具描述，例如：  
-```
-{
-  "name": "search_available_rooms",
-  "description": "查询指定酒店在给定日期范围内的可订房型",
-  "parameters": {
-    "hotel_id": "integer",
-    "check_in": "string",
-    "check_out": "string",
-    "guests": "integer"
-  }
-}
-```
-这层只负责参数校验、接口调用和结果转换，不承担酒店业务规则。  
-如果未来要让 Agent 具备修改订单、取消订单等能力，仍然调用原有接口，并在执行前获得用户确认。  
+**四、Agent 接口设计**
+
+使用 Eino 成品智能体框架，通过工具适配层（Tool Adapter：把有权限的业务 API 封装为模型可调用的结构化工具）与现有 REST API 交互。前端与 Agent 复用酒店、库存、报价和订单业务接口；Agent 不直接连接数据库。
+
+认证后的入口：
+- `GET /agent/status`：配置状态；未配置模型时 `enabled=false`。
+- `POST /agent/chat`：`message`、可选 `history`（仅 user/assistant，最多16条）和管理者可选 `hotel_id`。返回 `reply`、`options`、`orders`、`draft`、`tools_used`。卡片数据仅取自成功业务查询，未配置返回 `503 AGENT_NOT_CONFIGURED`。
+- `POST /agent/booking-drafts`：仅顾客；请求为 `hotel_id`、`room_type_id`、`check_in`、`check_out`、`guests`，返回真实酒店、房型、库存和报价。此接口不依赖模型，不创建订单、不锁库存。
+
+顾客工具为 `search_stays`、`prepare_booking_draft`、`list_my_bookings`、`get_booking`；管理者工具为 `list_managed_hotels`、`list_hotel_bookings`、`get_booking`。工具参数拒绝未知字段，并校验类型、日期、人数、金额和枚举。身份来自当前 JWT；管理者只能查询所属酒店，顾客只能查询本人订单。模型只能看到脱敏订单摘要。
+
+工具持有短期 `agent:read` 凭证，业务服务端使用默认拒绝的接口白名单，仅允许列举的 GET 查询和无写入的 POST `/quotes`。正式下单、支付、取消、增删改、入住退房均不开放，即使顾客在聊天中表示确认也不执行。
+
+顾客选择方案后打开独立确认窗口，再次读取实时草稿，核对酒店、房型、日期、人数、总价并填写联系人，明确点击确认后才由前端调用原 `POST /bookings`。提交 `expected_total_amount` 后，事务持锁期间校验真实价格；不匹配返回 `409 PRICE_CHANGED`，没有可用库存返回 `409 ROOM_NOT_AVAILABLE`，两者均不下单。支付仍由顾客操作，当前支付接口尚未接入。
+
+订单列表 `/bookings` 与 `/manager/bookings` 共用筛选字段 `status`、`booking_no`、`check_in_from`、`check_in_to` 和分页。日期按入住日期筛选、包含两端；管理接口仍要求所属酒店 `hotel_id`。
+
+模型配置只存后端环境变量 `AGENT_BASE_URL`、`AGENT_MODEL`、`AGENT_API_KEY`。未配置时保留正常页面流程。搜索最多比较当前页20家酒店并返回3个方案；景点仅匹配地址与公开介绍，不承诺距离和交通时间。详尽字段及错误响应以 OpenAPI 为准。
+
 **五、开发优先级**  
 33 个接口不需要一次性全部完成。建议按照业务闭环分为三个阶段。  
 

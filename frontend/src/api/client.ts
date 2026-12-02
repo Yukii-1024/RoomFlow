@@ -1,7 +1,11 @@
+import { appRole } from '@/app'
 import type {
+  AgentChatRequest,
+  AgentStatus,
   Availability,
   Booking,
   BookingCreateResponse,
+  ChatResponse,
   Dashboard,
   Hotel,
   LoginResponse,
@@ -10,6 +14,7 @@ import type {
   Quote,
   Room,
   RoomType,
+  StayOption,
   User,
 } from './types'
 
@@ -32,7 +37,7 @@ interface Envelope<T> {
   data: T
 }
 
-const TOKEN_KEY = 'roomflow.token'
+const TOKEN_KEY = `roomflow.${appRole}.token`
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
@@ -50,6 +55,7 @@ interface RequestOptions {
   body?: unknown
   /** false 表示公开接口，不带 Authorization。 */
   auth?: boolean
+  signal?: AbortSignal
 }
 
 function buildQuery(params?: Query): string {
@@ -76,8 +82,9 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
 
   let res: Response
   try {
-    res = await fetch(`/api/v1${path}${buildQuery(opts.query)}`, { method, headers, body: payload })
-  } catch {
+    res = await fetch(`/api/v1${path}${buildQuery(opts.query)}`, { method, headers, body: payload, signal: opts.signal })
+  } catch (e) {
+    if (opts.signal?.aborted) throw e
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务器')
   }
 
@@ -131,6 +138,7 @@ export interface BookingForm {
   guests: number
   contact_name: string
   contact_phone: string
+  expected_total_amount: string
   special_requests?: string
 }
 
@@ -146,9 +154,9 @@ export interface HotelForm {
 
 export const api = {
   register: (body: { email: string; password: string; name: string; phone?: string }) =>
-    request<LoginResponse>('POST', '/auth/register', { body, auth: false }),
+    request<User>('POST', '/auth/register', { body: { ...body, role: appRole }, auth: false }),
   login: (body: { email: string; password: string }) =>
-    request<LoginResponse>('POST', '/auth/login', { body, auth: false }),
+    request<LoginResponse>('POST', '/auth/login', { body: { ...body, role: appRole }, auth: false }),
 
   me: () => request<User>('GET', '/users/me'),
   updateMe: (body: { name?: string; phone?: string }) => request<User>('PATCH', '/users/me', { body }),
@@ -163,6 +171,8 @@ export const api = {
   setHotelStatus: (id: number, status: 'active' | 'inactive') =>
     request<Hotel>('PATCH', `/hotels/${id}/status`, { body: { status } }),
   listManagedHotels: () => request<{ items: Hotel[] }>('GET', '/manager/hotels'),
+  listManagedRoomTypes: (hotelId: number) =>
+    request<{ items: RoomType[] }>('GET', `/manager/hotels/${hotelId}/room-types`),
 
   listRoomTypes: (hotelId: number) =>
     request<{ items: RoomType[] }>('GET', `/hotels/${hotelId}/room-types`, { auth: false }),
@@ -188,13 +198,19 @@ export const api = {
     request<Availability>('GET', `/hotels/${hotelId}/availability`, { query, auth: false }),
   quote: (body: QuoteRequest) => request<Quote>('POST', '/quotes', { body, auth: false }),
 
-  createBooking: (body: BookingForm) =>
-    request<BookingCreateResponse>('POST', '/bookings', { body }),
-  listMyBookings: (query: { page?: number; page_size?: number } = {}) =>
+  agentStatus: (signal?: AbortSignal) => request<AgentStatus>('GET', '/agent/status', { signal }),
+  agentChat: (body: AgentChatRequest, signal?: AbortSignal) =>
+    request<ChatResponse>('POST', '/agent/chat', { body, signal }),
+  agentDraft: (body: QuoteRequest, signal?: AbortSignal) =>
+    request<StayOption>('POST', '/agent/booking-drafts', { body, signal }),
+
+  createBooking: (body: BookingForm, signal?: AbortSignal) =>
+    request<BookingCreateResponse>('POST', '/bookings', { body, signal }),
+  listMyBookings: (query: { status?: string; booking_no?: string; check_in_from?: string; check_in_to?: string; page?: number; page_size?: number } = {}) =>
     request<Page<Booking>>('GET', '/bookings', { query }),
   getBooking: (id: number) => request<Booking>('GET', `/bookings/${id}`),
   cancelBooking: (id: number) => request<Booking>('POST', `/bookings/${id}/cancel`),
-  listManagedBookings: (query: { hotel_id: number; status?: string; page?: number; page_size?: number }) =>
+  listManagedBookings: (query: { hotel_id: number; status?: string; booking_no?: string; check_in_from?: string; check_in_to?: string; page?: number; page_size?: number }) =>
     request<Page<Booking>>('GET', '/manager/bookings', { query }),
   checkIn: (id: number, roomId?: number) =>
     request<Booking>('POST', `/bookings/${id}/check-in`, { body: roomId ? { room_id: roomId } : {} }),
