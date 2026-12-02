@@ -203,7 +203,9 @@ onMounted(async () => {
                 </tr>
               </template>
               <tr v-for="b in arrivals" :key="b.id">
-                <td class="mono">{{ b.booking_no }}</td>
+                <td>
+                  <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { booking_no: b.booking_no } }" class="mono">{{ b.booking_no }}</RouterLink>
+                </td>
                 <td>{{ b.contact_name }}</td>
                 <td>
                   <div>{{ b.room_type_name }}</div>
@@ -230,7 +232,9 @@ onMounted(async () => {
                 </tr>
               </template>
               <tr v-for="b in departures" :key="b.id">
-                <td class="mono">{{ b.booking_no }}</td>
+                <td>
+                  <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { booking_no: b.booking_no } }" class="mono">{{ b.booking_no }}</RouterLink>
+                </td>
                 <td>{{ b.contact_name }}</td>
                 <td>
                   <div>{{ b.room_type_name }}</div>

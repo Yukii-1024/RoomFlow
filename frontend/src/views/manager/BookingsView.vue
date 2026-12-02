@@ -34,7 +34,7 @@ const STATUS_OPTIONS = [
 
 const q = route.query
 const status = ref<string>(typeof q.status === 'string' ? q.status : '')
-const keyword = ref('')
+const keyword = ref(typeof q.booking_no === 'string' ? q.booking_no : '')
 const checkInFrom = ref(typeof q.check_in_from === 'string' ? q.check_in_from : '')
 const checkInTo = ref(typeof q.check_in_to === 'string' ? q.check_in_to : '')
 const checkOutFrom = ref(typeof q.check_out_from === 'string' ? q.check_out_from : '')
@@ -71,6 +71,7 @@ async function load() {
 function syncQuery() {
   const query: Record<string, string> = {}
   if (status.value) query.status = status.value
+  if (keyword.value.trim()) query.booking_no = keyword.value.trim()
   if (checkInFrom.value) query.check_in_from = checkInFrom.value
   if (checkInTo.value) query.check_in_to = checkInTo.value
   if (checkOutFrom.value) query.check_out_from = checkOutFrom.value

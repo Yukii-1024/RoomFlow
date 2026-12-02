@@ -245,7 +245,7 @@ onMounted(async () => {
       </dl>
       <template #footer>
         <Button @click="detailOpen = false">关闭</Button>
-        <Button variant="primary" :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId } }">去订单页</Button>
+        <Button variant="primary" :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: detail ? { booking_no: detail.booking_no } : {} }">去订单页</Button>
       </template>
     </Modal>
   </div>
