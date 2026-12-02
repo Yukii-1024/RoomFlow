@@ -68,6 +68,21 @@ go run ./cmd/demo
 
 酒店名称、设施组合和价格均为演示设定。商圈和景点参考当地文旅资料，湖景房布局参考公开客房介绍。[北京旅游网](https://s.visitbeijing.com.cn/line/540)、[上海市文旅推广网](https://www.meet-in-shanghai.net/cn/venues/the-bund-central-416231/)、[杭州市人民政府公报](https://zfgb.hangzhou.gov.cn/11/105220253/t117220253054/518894.shtml)、[杭州君悦酒店客房介绍](https://www.hyatt.com/grand-hyatt/en-US/hangz-grand-hyatt-hangzhou/rooms/2VWK)。
 
+## Docker
+
+仓库根目录的 `compose.yaml` 一键启动 PostgreSQL、API 与两个前端（生产构建）：
+
+```bash
+JWT_SECRET=replace-with-a-long-random-string docker compose up --build
+```
+
+- 顾客端 <http://localhost:5173>
+- 管理端 <http://localhost:5174>
+- API <http://localhost:18080>
+
+数据库首次启动为空库，不会写入示例数据：注册管理者账号后自行创建酒店、房型与客房。
+数据持久化在 `pgdata` 卷；`docker compose down -v` 会清空。
+
 ## Layout
 
 ```

@@ -1,0 +1,44 @@
+name: roomflow
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: roomflow
+      POSTGRES_PASSWORD: roomflow
+      POSTGRES_DB: roomflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roomflow -d roomflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment:
+      PORT: "8080"
+      DATABASE_URL: "postgres://roomflow:roomflow@db:5432/roomflow?sslmode=disable"
+      JWT_SECRET: "${JWT_SECRET:-dev-only-change-me}"
+      JWT_EXPIRES_IN: "7200"
+      CORS_ALLOWED_ORIGIN: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "18080:8080"
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+      - "5174:81"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
