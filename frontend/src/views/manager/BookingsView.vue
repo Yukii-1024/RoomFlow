@@ -75,6 +75,58 @@ function clearFilters() {
   search()
 }
 
+// ---- 导出 ----
+const exporting = ref(false)
+
+function csvCell(value: string | number): string {
+  const raw = String(value ?? '')
+  return /[",\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw
+}
+
+async function exportCSV() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const rows: Booking[] = []
+    const pageSize = 100
+    for (let pageNo = 1; ; pageNo++) {
+      const res = await api.listManagedBookings({
+        hotel_id: hotelId(),
+        status: status.value || undefined,
+        booking_no: keyword.value.trim() || undefined,
+        check_in_from: checkInFrom.value || undefined,
+        check_in_to: checkInTo.value || undefined,
+        page: pageNo,
+        page_size: pageSize,
+      })
+      rows.push(...res.items)
+      if (res.items.length === 0 || rows.length >= res.total) break
+    }
+    const header = ['订单号', '酒店', '房型', '房间', '联系人', '电话', '入住', '退房', '晚数', '人数', '金额', '状态', '特殊要求', '创建时间']
+    const lines = [
+      header,
+      ...rows.map((b) => [
+        b.booking_no, b.hotel_name, b.room_type_name, b.room_no ?? '',
+        b.contact_name, b.contact_phone, b.check_in, b.check_out,
+        b.nights, b.guests, b.total_amount, BOOKING_STATUS[b.status].label,
+        b.special_requests, b.created_at,
+      ]),
+    ].map((cols) => cols.map(csvCell).join(','))
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `订单_${hotel.value?.name ?? `酒店${hotelId()}`}_${today()}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    toast.success(`已导出 ${rows.length} 条订单`)
+  } catch (e) {
+    reportError(e, '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
 watch(status, () => {
   page.value = 1
   // 同步到 URL，概览页的"查看待入住"链接能保持筛选
@@ -167,6 +219,7 @@ onMounted(async () => {
         <h1>订单</h1>
         <p class="desc">{{ hotel?.name }} · 共 {{ total }} 条</p>
       </div>
+      <Button size="sm" :disabled="exporting" @click="exportCSV">{{ exporting ? '导出中…' : '导出 CSV' }}</Button>
     </div>
 
     <div class="toolbar">
