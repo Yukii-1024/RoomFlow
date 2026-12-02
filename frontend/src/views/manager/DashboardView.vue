@@ -25,6 +25,18 @@ const range = ref<Range>('week')
 const loading = ref(true)
 const recent = ref<Booking[]>([])
 const recentLoading = ref(false)
+const arrivals = ref<Booking[]>([])
+const departures = ref<Booking[]>([])
+const arrivalsTotal = ref(0)
+const departuresTotal = ref(0)
+
+async function loadDashboard() {
+  try {
+    dash.value = await api.dashboard(hotelId())
+  } catch (e) {
+    reportError(e, '加载概览失败')
+  }
+}
 
 async function loadOccupancy() {
   const end = addDays(today(), 1)
@@ -47,14 +59,46 @@ async function loadRecent() {
   }
 }
 
+async function loadArrivals() {
+  const day = today()
+  try {
+    const res = await api.listManagedBookings({
+      hotel_id: hotelId(),
+      status: 'confirmed',
+      check_in_from: day,
+      check_in_to: day,
+      page: 1,
+      page_size: 6,
+    })
+    arrivals.value = res.items
+    arrivalsTotal.value = res.total
+  } catch (e) {
+    reportError(e, '加载今日入住名单失败')
+  }
+}
+
+async function loadDepartures() {
+  const day = today()
+  try {
+    const res = await api.listManagedBookings({
+      hotel_id: hotelId(),
+      status: 'checked_in',
+      check_out_from: day,
+      check_out_to: day,
+      page: 1,
+      page_size: 6,
+    })
+    departures.value = res.items
+    departuresTotal.value = res.total
+  } catch (e) {
+    reportError(e, '加载今日退房名单失败')
+  }
+}
+
 async function load() {
   loading.value = true
   try {
-    dash.value = await api.dashboard(hotelId())
-    await loadOccupancy()
-    await loadRecent()
-  } catch (e) {
-    reportError(e, '加载概览失败')
+    await Promise.all([loadDashboard(), loadOccupancy(), loadRecent(), loadArrivals(), loadDepartures()])
   } finally {
     loading.value = false
   }
@@ -145,30 +189,25 @@ onMounted(async () => {
       <div class="split">
         <section>
           <div class="section-title">
-            <h2>今日入住 / 退房</h2>
-            <RouterLink :to="bookingsPath" class="text-sm">全部订单</RouterLink>
+            <h2>待入住 <span class="section-count num">{{ arrivalsTotal }}</span></h2>
+            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'confirmed' } }" class="text-sm">查看全部</RouterLink>
           </div>
-          <div class="table-wrap">
+          <p v-if="arrivals.length === 0" class="list-empty">今天没有待入住订单</p>
+          <div v-else class="table-wrap">
             <Table>
               <template #head>
                 <tr>
-                  <th>事项</th>
-                  <th class="text-right">数量</th>
-                  <th class="text-right">订单</th>
+                  <th>订单号</th>
+                  <th>客人</th>
+                  <th>房型 / 房间</th>
                 </tr>
               </template>
-              <tr>
-                <td>今日入住</td>
-                <td class="text-right num">{{ dash.today_check_ins }}</td>
-                <td class="text-right">
-                  <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'confirmed' } }" class="text-sm">待入住</RouterLink>
-                </td>
-              </tr>
-              <tr>
-                <td>今日退房</td>
-                <td class="text-right num">{{ dash.today_check_outs }}</td>
-                <td class="text-right">
-                  <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'checked_in' } }" class="text-sm">在住</RouterLink>
+              <tr v-for="b in arrivals" :key="b.id">
+                <td class="mono">{{ b.booking_no }}</td>
+                <td>{{ b.contact_name }}</td>
+                <td>
+                  <div>{{ b.room_type_name }}</div>
+                  <div class="cell-sub">{{ b.room_no ? `${b.room_no} 房` : '未分配' }}</div>
                 </td>
               </tr>
             </Table>
@@ -177,22 +216,49 @@ onMounted(async () => {
 
         <section>
           <div class="section-title">
-            <h2>今日房态</h2>
-            <RouterLink :to="roomsPath" class="text-sm">管理客房</RouterLink>
+            <h2>待退房 <span class="section-count num">{{ departuresTotal }}</span></h2>
+            <RouterLink :to="{ name: 'manager-bookings', params: { hotelId: props.hotelId }, query: { status: 'checked_in' } }" class="text-sm">查看全部</RouterLink>
           </div>
-          <div class="bar" role="img" :aria-label="`已预订或入住 ${dash.occupied_rooms}，空闲 ${dash.available_rooms}，不可用 ${dash.unavailable_rooms}`">
-            <div class="bar-seg bar-seg--occupied" :style="{ width: pct(dash.occupied_rooms) }" />
-            <div class="bar-seg bar-seg--available" :style="{ width: pct(dash.available_rooms) }" />
-            <div class="bar-seg bar-seg--unavailable" :style="{ width: pct(dash.unavailable_rooms) }" />
+          <p v-if="departures.length === 0" class="list-empty">今天没有待退房订单</p>
+          <div v-else class="table-wrap">
+            <Table>
+              <template #head>
+                <tr>
+                  <th>订单号</th>
+                  <th>客人</th>
+                  <th>房型 / 房间</th>
+                </tr>
+              </template>
+              <tr v-for="b in departures" :key="b.id">
+                <td class="mono">{{ b.booking_no }}</td>
+                <td>{{ b.contact_name }}</td>
+                <td>
+                  <div>{{ b.room_type_name }}</div>
+                  <div class="cell-sub">{{ b.room_no ? `${b.room_no} 房` : '未分配' }}</div>
+                </td>
+              </tr>
+            </Table>
           </div>
-          <ul class="legend">
-            <li><i class="dot dot--occupied" />已预订或入住 {{ dash.occupied_rooms }}</li>
-            <li><i class="dot dot--available" />空闲 {{ dash.available_rooms }}</li>
-            <li><i class="dot dot--unavailable" />不可用 {{ dash.unavailable_rooms }}</li>
-          </ul>
-          <p class="note">已预订或入住 = 日期覆盖今天的 confirmed / checked_in 订单数；不可用 = 维修或停用客房。</p>
         </section>
       </div>
+
+      <section class="block">
+        <div class="section-title">
+          <h2>今日房态</h2>
+          <RouterLink :to="roomsPath" class="text-sm">管理客房</RouterLink>
+        </div>
+        <div class="bar" role="img" :aria-label="`已预订或入住 ${dash.occupied_rooms}，空闲 ${dash.available_rooms}，不可用 ${dash.unavailable_rooms}`">
+          <div class="bar-seg bar-seg--occupied" :style="{ width: pct(dash.occupied_rooms) }" />
+          <div class="bar-seg bar-seg--available" :style="{ width: pct(dash.available_rooms) }" />
+          <div class="bar-seg bar-seg--unavailable" :style="{ width: pct(dash.unavailable_rooms) }" />
+        </div>
+        <ul class="legend">
+          <li><i class="dot dot--occupied" />已预订或入住 {{ dash.occupied_rooms }}</li>
+          <li><i class="dot dot--available" />空闲 {{ dash.available_rooms }}</li>
+          <li><i class="dot dot--unavailable" />不可用 {{ dash.unavailable_rooms }}</li>
+        </ul>
+        <p class="note">已预订或入住 = 日期覆盖今天的 confirmed / checked_in 订单数；不可用 = 维修或停用客房。</p>
+      </section>
 
       <section class="block">
         <div class="section-title">
@@ -313,6 +379,17 @@ onMounted(async () => {
   margin-bottom: 8px;
 }
 .split > section { min-width: 0; }
+
+.section-count { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+.list-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
 
 .bar {
   display: flex;

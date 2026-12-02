@@ -211,7 +211,7 @@ export const api = {
     request<Page<Booking>>('GET', '/bookings', { query }),
   getBooking: (id: number) => request<Booking>('GET', `/bookings/${id}`),
   cancelBooking: (id: number) => request<Booking>('POST', `/bookings/${id}/cancel`),
-  listManagedBookings: (query: { hotel_id: number; status?: string; booking_no?: string; check_in_from?: string; check_in_to?: string; page?: number; page_size?: number }) =>
+  listManagedBookings: (query: { hotel_id: number; status?: string; booking_no?: string; check_in_from?: string; check_in_to?: string; check_out_from?: string; check_out_to?: string; page?: number; page_size?: number }) =>
     request<Page<Booking>>('GET', '/manager/bookings', { query }),
   checkIn: (id: number, roomId?: number) =>
     request<Booking>('POST', `/bookings/${id}/check-in`, { body: roomId ? { room_id: roomId } : {} }),

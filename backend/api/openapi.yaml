@@ -618,6 +618,8 @@ paths:
         - $ref: '#/components/parameters/BookingNoFilter'
         - $ref: '#/components/parameters/CheckInFrom'
         - $ref: '#/components/parameters/CheckInTo'
+        - $ref: '#/components/parameters/CheckOutFrom'
+        - $ref: '#/components/parameters/CheckOutTo'
       responses:
         '200':
           description: 预订分页列表
@@ -684,6 +686,8 @@ paths:
         - $ref: '#/components/parameters/BookingNoFilter'
         - $ref: '#/components/parameters/CheckInFrom'
         - $ref: '#/components/parameters/CheckInTo'
+        - $ref: '#/components/parameters/CheckOutFrom'
+        - $ref: '#/components/parameters/CheckOutTo'
       responses:
         '200':
           description: 预订分页列表
@@ -959,6 +963,16 @@ components:
       name: check_in_to
       in: query
       description: 入住日期上界，包含当天，不得早于下界
+      schema: { $ref: '#/components/schemas/Date' }
+    CheckOutFrom:
+      name: check_out_from
+      in: query
+      description: 退房日期下界，包含当天
+      schema: { $ref: '#/components/schemas/Date' }
+    CheckOutTo:
+      name: check_out_to
+      in: query
+      description: 退房日期上界，包含当天，不得早于下界
       schema: { $ref: '#/components/schemas/Date' }
 
   responses:

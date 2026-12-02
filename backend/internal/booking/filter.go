@@ -10,10 +10,12 @@ import (
 
 // ListFilter is used by both page queries and the Agent's read-only tools.
 type ListFilter struct {
-	Status      string
-	BookingNo   string
-	CheckInFrom *time.Time
-	CheckInTo   *time.Time
+	Status       string
+	BookingNo    string
+	CheckInFrom  *time.Time
+	CheckInTo    *time.Time
+	CheckOutFrom *time.Time
+	CheckOutTo   *time.Time
 }
 
 func (f ListFilter) validate() error {
@@ -28,6 +30,9 @@ func (f ListFilter) validate() error {
 	if f.CheckInFrom != nil && f.CheckInTo != nil && f.CheckInTo.Before(*f.CheckInFrom) {
 		return httpx.BadRequest("入住日期筛选的结束日期不能早于开始日期")
 	}
+	if f.CheckOutFrom != nil && f.CheckOutTo != nil && f.CheckOutTo.Before(*f.CheckOutFrom) {
+		return httpx.BadRequest("退房日期筛选的结束日期不能早于开始日期")
+	}
 	return nil
 }
 
@@ -37,7 +42,10 @@ func filterFromRequest(r *http.Request) (ListFilter, error) {
 	for _, field := range []struct {
 		name string
 		dst  **time.Time
-	}{{"check_in_from", &f.CheckInFrom}, {"check_in_to", &f.CheckInTo}} {
+	}{
+		{"check_in_from", &f.CheckInFrom}, {"check_in_to", &f.CheckInTo},
+		{"check_out_from", &f.CheckOutFrom}, {"check_out_to", &f.CheckOutTo},
+	} {
 		if raw := q.Get(field.name); raw != "" {
 			date, err := httpx.ParseDate(raw)
 			if err != nil {

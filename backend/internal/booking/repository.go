@@ -126,6 +126,14 @@ func (r *Repository) list(ctx context.Context, ownerClause string, ownerID int64
 		args = append(args, *filter.CheckInTo)
 		where += fmt.Sprintf(" AND b.check_in <= $%d", len(args))
 	}
+	if filter.CheckOutFrom != nil {
+		args = append(args, *filter.CheckOutFrom)
+		where += fmt.Sprintf(" AND b.check_out >= $%d", len(args))
+	}
+	if filter.CheckOutTo != nil {
+		args = append(args, *filter.CheckOutTo)
+		where += fmt.Sprintf(" AND b.check_out <= $%d", len(args))
+	}
 	var total int
 	if err := r.db.QueryRow(ctx, "SELECT count(*)::int FROM bookings b"+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
