@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Yukii-1024/RoomFlow/backend/internal/httpx"
+	"github.com/Yukii-1024/RoomFlow/backend/internal/money"
 )
 
 type Handler struct {
@@ -45,14 +46,24 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type occupancyDailyRevenueDTO struct {
+	Date    string `json:"date"`
+	Revenue string `json:"revenue"`
+}
+
 type occupancyDTO struct {
-	HotelID             int64   `json:"hotel_id"`
-	StartDate           string  `json:"start_date"`
-	EndDate             string  `json:"end_date"`
-	TotalRooms          int     `json:"total_rooms"`
-	RoomNightsAvailable int     `json:"room_nights_available"`
-	RoomNightsOccupied  int     `json:"room_nights_occupied"`
-	OccupancyRate       float64 `json:"occupancy_rate"`
+	HotelID             int64                      `json:"hotel_id"`
+	StartDate           string                     `json:"start_date"`
+	EndDate             string                     `json:"end_date"`
+	TotalRooms          int                        `json:"total_rooms"`
+	RoomNightsAvailable int                        `json:"room_nights_available"`
+	RoomNightsOccupied  int                        `json:"room_nights_occupied"`
+	OccupancyRate       float64                    `json:"occupancy_rate"`
+	RevenueTotal        string                     `json:"revenue_total"`
+	OrderCount          int                        `json:"order_count"`
+	ADR                 string                     `json:"adr"`
+	RevPAR              string                     `json:"revpar"`
+	Daily               []occupancyDailyRevenueDTO `json:"daily"`
 }
 
 func (h *Handler) Occupancy(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +88,13 @@ func (h *Handler) Occupancy(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+	daily := make([]occupancyDailyRevenueDTO, 0, len(o.Daily))
+	for _, d := range o.Daily {
+		daily = append(daily, occupancyDailyRevenueDTO{
+			Date:    httpx.FormatDate(d.Date),
+			Revenue: money.Format(d.RevenueCents),
+		})
+	}
 	httpx.WriteJSON(w, http.StatusOK, occupancyDTO{
 		HotelID:             o.HotelID,
 		StartDate:           httpx.FormatDate(o.StartDate),
@@ -85,6 +103,11 @@ func (h *Handler) Occupancy(w http.ResponseWriter, r *http.Request) {
 		RoomNightsAvailable: o.RoomNightsAvailable,
 		RoomNightsOccupied:  o.RoomNightsOccupied,
 		OccupancyRate:       o.OccupancyRate,
+		RevenueTotal:        money.Format(o.RevenueCents),
+		OrderCount:          o.OrderCount,
+		ADR:                 money.Format(o.ADRCents),
+		RevPAR:              money.Format(o.RevPARCents),
+		Daily:               daily,
 	})
 }
 

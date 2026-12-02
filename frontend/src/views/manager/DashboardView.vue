@@ -68,6 +68,18 @@ async function switchRange(r: Range) {
 
 const pct = (n: number) => `${(n / Math.max(1, dash.value?.total_rooms ?? 1)) * 100}%`
 
+const dailyMax = computed(() => {
+  let max = 0
+  for (const d of occupancy.value?.daily ?? []) max = Math.max(max, Number(d.revenue) || 0)
+  return max
+})
+
+function dailyBarHeight(revenue: string) {
+  const v = Number(revenue) || 0
+  if (dailyMax.value <= 0 || v <= 0) return '1px'
+  return `${Math.max(1, Math.round((v / dailyMax.value) * 64))}px`
+}
+
 const roomsPath = computed(() => ({ name: 'manager-rooms', params: { hotelId: props.hotelId } }))
 const bookingsPath = computed(() => ({ name: 'manager-bookings', params: { hotelId: props.hotelId } }))
 
@@ -184,7 +196,7 @@ onMounted(async () => {
 
       <section class="block">
         <div class="section-title">
-          <h2>入住率</h2>
+          <h2>运营汇总</h2>
           <div class="seg-actions">
             <Button v-for="r in (['week', 'month', 'quarter'] as Range[])" :key="r" size="sm" :variant="range === r ? 'primary' : 'ghost'" @click="switchRange(r)">
               {{ RANGE_LABEL[r] }}
@@ -195,11 +207,23 @@ onMounted(async () => {
           <span class="rate num">{{ formatPercent(occupancy.occupancy_rate, 1) }}</span>
           <span class="text-secondary text-sm num">{{ occupancy.start_date }} 至 {{ occupancy.end_date }}（不含）</span>
         </div>
+        <div class="revenue-row">
+          <span class="revenue num">{{ formatMoney(occupancy.revenue_total) }}</span>
+          <span class="text-secondary text-sm">按间夜分摊，不含已取消订单</span>
+        </div>
         <dl class="facts">
+          <div><dt>订单数</dt><dd class="num">{{ occupancy.order_count }}</dd></div>
           <div><dt>已售间夜</dt><dd class="num">{{ occupancy.room_nights_occupied }}</dd></div>
           <div><dt>可售间夜</dt><dd class="num">{{ occupancy.room_nights_available }}</dd></div>
+          <div><dt>ADR</dt><dd class="num">{{ formatMoney(occupancy.adr) }}</dd></div>
+          <div><dt>RevPAR</dt><dd class="num">{{ formatMoney(occupancy.revpar) }}</dd></div>
           <div><dt>计入客房</dt><dd class="num">{{ occupancy.total_rooms }} 间</dd></div>
         </dl>
+        <div class="daily-chart" role="img" aria-label="每日营收">
+          <div v-for="d in occupancy.daily" :key="d.date" class="daily-bar" :title="`${d.date} · ${formatMoney(d.revenue)}`">
+            <i :style="{ height: dailyBarHeight(d.revenue) }" />
+          </div>
+        </div>
       </section>
 
       <section class="block">
@@ -315,10 +339,17 @@ onMounted(async () => {
 .rate-row { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; }
 .rate { font-size: 28px; font-weight: 600; line-height: 1.2; }
 
+.revenue-row { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; }
+.revenue { font-size: 28px; font-weight: 600; line-height: 1.2; }
+
 .facts { display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 0; }
 .facts div { display: flex; flex-direction: column; gap: 2px; }
 .facts dt { font-size: 12px; color: var(--text-secondary); }
 .facts dd { margin: 0; font-size: 15px; font-weight: 500; }
+
+.daily-chart { display: flex; align-items: flex-end; gap: 1px; height: 64px; margin-top: 20px; }
+.daily-bar { flex: 1 1 0; min-width: 2px; display: flex; align-items: flex-end; height: 100%; }
+.daily-bar i { display: block; width: 100%; background: var(--accent); border-radius: 1px 1px 0 0; }
 
 @media (max-width: 900px) {
   .split { grid-template-columns: 1fr; gap: 24px; }

@@ -222,6 +222,11 @@ export interface Occupancy {
   room_nights_available: number
   room_nights_occupied: number
   occupancy_rate: number
+  revenue_total: string
+  order_count: number
+  adr: string
+  revpar: string
+  daily: { date: string; revenue: string }[]
 }
 
 export type RoomDayState = 'free' | 'booked' | 'checked_in' | 'maintenance' | 'inactive'

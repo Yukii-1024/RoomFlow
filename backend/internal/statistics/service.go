@@ -55,6 +55,19 @@ type Occupancy struct {
 	RoomNightsAvailable int
 	RoomNightsOccupied  int
 	OccupancyRate       float64
+	RevenueCents        int64
+	OrderCount          int
+	ADRCents            int64
+	RevPARCents         int64
+	Daily               []DailyRevenue
+}
+
+// divideRound divides cents by n, rounding half up to the nearest cent.
+func divideRound(cents int64, n int) int64 {
+	if n <= 0 {
+		return 0
+	}
+	return (cents + int64(n)/2) / int64(n)
 }
 
 func (s *Service) Occupancy(ctx context.Context, managerID, hotelID int64, start, end time.Time) (Occupancy, error) {
@@ -69,10 +82,25 @@ func (s *Service) Occupancy(ctx context.Context, managerID, hotelID int64, start
 	if err != nil {
 		return Occupancy{}, httpx.Internal(err)
 	}
+	revenue, err := s.repo.Revenue(ctx, hotelID, start, end)
+	if err != nil {
+		return Occupancy{}, httpx.Internal(err)
+	}
+	daily, err := s.repo.DailyRevenue(ctx, hotelID, start, end)
+	if err != nil {
+		return Occupancy{}, httpx.Internal(err)
+	}
 	available := counts.ActiveRooms * days
 	var rate float64
 	if available > 0 {
 		rate = money.FormatRate(float64(counts.OccupiedRoomNights) / float64(available))
+	}
+	var adr, revpar int64
+	if counts.OccupiedRoomNights > 0 {
+		adr = divideRound(revenue.RevenueCents, counts.OccupiedRoomNights)
+	}
+	if available > 0 {
+		revpar = divideRound(revenue.RevenueCents, available)
 	}
 	return Occupancy{
 		HotelID:             hotelID,
@@ -82,6 +110,11 @@ func (s *Service) Occupancy(ctx context.Context, managerID, hotelID int64, start
 		RoomNightsAvailable: available,
 		RoomNightsOccupied:  counts.OccupiedRoomNights,
 		OccupancyRate:       rate,
+		RevenueCents:        revenue.RevenueCents,
+		OrderCount:          revenue.OrderCount,
+		ADRCents:            adr,
+		RevPARCents:         revpar,
+		Daily:               daily,
 	}, nil
 }
 

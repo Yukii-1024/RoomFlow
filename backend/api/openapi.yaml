@@ -1519,6 +1519,11 @@ components:
         - room_nights_available
         - room_nights_occupied
         - occupancy_rate
+        - revenue_total
+        - order_count
+        - adr
+        - revpar
+        - daily
       properties:
         hotel_id: { type: integer, format: int64 }
         start_date: { $ref: '#/components/schemas/Date' }
@@ -1530,6 +1535,35 @@ components:
           type: number
           minimum: 0
           description: 入住率，保留四位小数
+        revenue_total:
+          type: string
+          description: 区间营收总额，按间夜分摊，排除已取消订单，两位小数字符串
+          example: '1234.00'
+        order_count:
+          type: integer
+          description: 与营收同口径的订单数
+        adr:
+          type: string
+          description: 平均房价，营收 / 已售间夜，两位小数字符串
+          example: '688.00'
+        revpar:
+          type: string
+          description: 每间可售房收入，营收 / 可售间夜，两位小数字符串
+          example: '98.29'
+        daily:
+          type: array
+          description: 区间内每日营收，日期升序，包含零营收日期
+          items: { $ref: '#/components/schemas/OccupancyDailyRevenue' }
+
+    OccupancyDailyRevenue:
+      type: object
+      required: [date, revenue]
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        revenue:
+          type: string
+          description: 当日分摊营收，两位小数字符串
+          example: '0.00'
 
     DashboardEnvelope:
       allOf:
