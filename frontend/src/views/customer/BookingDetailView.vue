@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from 'lucide-vue-next'
 import { api, type Booking } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Tag from '@/components/ui/Tag.vue'
 import Loading from '@/components/ui/Loading.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { formatDateTime, formatMoney, today } from '@/utils/format'
+import { addDays, formatDateTime, formatMoney, today } from '@/utils/format'
 import { BOOKING_STATUS } from '@/utils/status'
 import { reportError } from '@/utils/error'
 import { toast } from '@/components/ui/toast'
 
 const route = useRoute()
+const router = useRouter()
 const booking = ref<Booking | null>(null)
 const loading = ref(true)
 const cancelling = ref(false)
@@ -29,6 +30,19 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** 按原订单的晚数与人数再次查询：原入住日已过则从明天开始。 */
+function rebook() {
+  const b = booking.value
+  if (!b) return
+  const start = b.check_in > today() ? b.check_in : addDays(today(), 1)
+  const end = addDays(start, b.nights)
+  router.push({
+    name: 'hotel-detail',
+    params: { hotelId: b.hotel_id },
+    query: { check_in: start, check_out: end, guests: b.guests },
+  })
 }
 
 async function cancel() {
@@ -69,8 +83,11 @@ onMounted(load)
           </div>
           <p class="desc">创建于 {{ formatDateTime(booking.created_at) }}</p>
         </div>
-        <Button v-if="canCancel" variant="danger" :disabled="cancelling" @click="cancel">取消预订</Button>
-        <span v-else-if="booking.status === 'confirmed'" class="text-xs text-tertiary">入住当天及之后不可取消</span>
+        <div class="row">
+          <Button variant="secondary" @click="rebook">再次预订</Button>
+          <Button v-if="canCancel" variant="danger" :disabled="cancelling" @click="cancel">取消预订</Button>
+          <span v-else-if="booking.status === 'confirmed'" class="text-xs text-tertiary">入住当天及之后不可取消</span>
+        </div>
       </div>
 
       <div class="detail-grid">
