@@ -24,13 +24,14 @@ const route = useRoute()
 const router = useRouter()
 const { hotel, loadHotels } = useManagedHotels(hotelId)
 
-const STATUS_OPTIONS = [
+const statusCounts = ref<Record<string, number>>({})
+const STATUS_OPTIONS = computed(() => [
   { value: '', label: '全部状态' },
-  { value: 'confirmed', label: '已确认' },
-  { value: 'checked_in', label: '已入住' },
-  { value: 'checked_out', label: '已退房' },
-  { value: 'cancelled', label: '已取消' },
-]
+  { value: 'confirmed', label: '已确认', count: statusCounts.value.confirmed ?? 0 },
+  { value: 'checked_in', label: '已入住', count: statusCounts.value.checked_in ?? 0 },
+  { value: 'checked_out', label: '已退房', count: statusCounts.value.checked_out ?? 0 },
+  { value: 'cancelled', label: '已取消', count: statusCounts.value.cancelled ?? 0 },
+])
 
 const q = route.query
 const status = ref<string>(typeof q.status === 'string' ? q.status : '')
@@ -79,10 +80,37 @@ function syncQuery() {
   router.replace({ query })
 }
 
+async function loadCounts() {
+  const statuses = ['confirmed', 'checked_in', 'checked_out', 'cancelled'] as const
+  try {
+    const results = await Promise.all(
+      statuses.map((s) =>
+        api.listManagedBookings({
+          hotel_id: hotelId(),
+          status: s,
+          booking_no: keyword.value.trim() || undefined,
+          check_in_from: checkInFrom.value || undefined,
+          check_in_to: checkInTo.value || undefined,
+          check_out_from: checkOutFrom.value || undefined,
+          check_out_to: checkOutTo.value || undefined,
+          page: 1,
+          page_size: 1,
+        }),
+      ),
+    )
+    const counts: Record<string, number> = {}
+    statuses.forEach((s, i) => { counts[s] = results[i].total })
+    statusCounts.value = counts
+  } catch {
+    // 计数失败不打断列表
+  }
+}
+
 function search() {
   page.value = 1
   syncQuery()
   load()
+  void loadCounts()
 }
 
 function clearFilters() {
@@ -228,6 +256,7 @@ async function submitCheckOut() {
 onMounted(async () => {
   await loadHotels()
   load()
+  void loadCounts()
 })
 </script>
 
