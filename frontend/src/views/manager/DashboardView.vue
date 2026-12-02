@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, type Booking, type Dashboard, type Occupancy } from '@/api'
 import Button from '@/components/ui/Button.vue'
 import Table from '@/components/ui/Table.vue'
@@ -18,10 +19,14 @@ const { hotel, loadHotels } = useManagedHotels(hotelId)
 type Range = 'week' | 'month' | 'quarter'
 const RANGE_LABEL: Record<Range, string> = { week: '近 7 天', month: '近 30 天', quarter: '近 90 天' }
 const RANGE_DAYS: Record<Range, number> = { week: 7, month: 30, quarter: 90 }
+const RANGES: Range[] = ['week', 'month', 'quarter']
+
+const route = useRoute()
+const router = useRouter()
 
 const dash = ref<Dashboard | null>(null)
 const occupancy = ref<Occupancy | null>(null)
-const range = ref<Range>('week')
+const range = ref<Range>(RANGES.includes(route.query.range as Range) ? (route.query.range as Range) : 'week')
 const loading = ref(true)
 const recent = ref<Booking[]>([])
 const recentLoading = ref(false)
@@ -107,6 +112,7 @@ async function load() {
 async function switchRange(r: Range) {
   if (r === range.value) return
   range.value = r
+  router.replace({ query: { ...route.query, range: r } })
   await loadOccupancy()
 }
 
