@@ -13,6 +13,7 @@ import type {
   Page,
   Quote,
   Room,
+  RoomStatusMatrix,
   RoomType,
   StayOption,
   User,
@@ -220,6 +221,10 @@ export const api = {
     request<Dashboard>('GET', '/manager/dashboard', { query: { hotel_id: hotelId } }),
   occupancy: (hotelId: number, startDate: string, endDate: string) =>
     request<Occupancy>('GET', '/manager/statistics/occupancy', {
+      query: { hotel_id: hotelId, start_date: startDate, end_date: endDate },
+    }),
+  roomStatusMatrix: (hotelId: number, startDate: string, endDate: string) =>
+    request<RoomStatusMatrix>('GET', '/manager/statistics/room-status', {
       query: { hotel_id: hotelId, start_date: startDate, end_date: endDate },
     }),
 }

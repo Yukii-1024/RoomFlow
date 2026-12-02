@@ -103,6 +103,7 @@ func New(tokens *auth.Manager, pool *pgxpool.Pool, corsOrigin string, logger *sl
 	// Manager statistics.
 	mux.Handle("GET /api/v1/manager/dashboard", authenticated(managerOnly(http.HandlerFunc(statisticsHandler.Dashboard))))
 	mux.Handle("GET /api/v1/manager/statistics/occupancy", authenticated(managerOnly(http.HandlerFunc(statisticsHandler.Occupancy))))
+	mux.Handle("GET /api/v1/manager/statistics/room-status", authenticated(managerOnly(http.HandlerFunc(statisticsHandler.RoomStatus))))
 
 	return middleware.Chain(mux,
 		middleware.Recoverer(logger),

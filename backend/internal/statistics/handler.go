@@ -87,3 +87,86 @@ func (h *Handler) Occupancy(w http.ResponseWriter, r *http.Request) {
 		OccupancyRate:       o.OccupancyRate,
 	})
 }
+
+type roomStatusDayDTO struct {
+	Date        string `json:"date"`
+	State       string `json:"state"`
+	BookingID   int64  `json:"booking_id,omitempty"`
+	BookingNo   string `json:"booking_no,omitempty"`
+	ContactName string `json:"contact_name,omitempty"`
+}
+
+type roomStatusRoomDTO struct {
+	ID           int64              `json:"id"`
+	RoomNo       string             `json:"room_no"`
+	RoomTypeName string             `json:"room_type_name"`
+	Status       string             `json:"status"`
+	Days         []roomStatusDayDTO `json:"days"`
+}
+
+type roomStatusDTO struct {
+	HotelID            int64               `json:"hotel_id"`
+	StartDate          string              `json:"start_date"`
+	EndDate            string              `json:"end_date"`
+	Dates              []string            `json:"dates"`
+	UnassignedBookings int                 `json:"unassigned_bookings"`
+	Rooms              []roomStatusRoomDTO `json:"rooms"`
+}
+
+func (h *Handler) RoomStatus(w http.ResponseWriter, r *http.Request) {
+	p := httpx.MustPrincipal(r.Context())
+	hotelID, err := httpx.QueryInt64(r, "hotel_id")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	start, err := httpx.QueryDate(r, "start_date")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	end, err := httpx.QueryDate(r, "end_date")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	status, err := h.svc.RoomStatus(r.Context(), p.UserID, hotelID, start, end)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	dates := make([]string, len(status.Dates))
+	for i, d := range status.Dates {
+		dates[i] = httpx.FormatDate(d)
+	}
+	rooms := make([]roomStatusRoomDTO, len(status.Rooms))
+	for i, room := range status.Rooms {
+		days := make([]roomStatusDayDTO, len(room.Days))
+		for j, day := range room.Days {
+			days[j] = roomStatusDayDTO{
+				Date:        httpx.FormatDate(day.Date),
+				State:       day.State,
+				BookingID:   day.BookingID,
+				BookingNo:   day.BookingNo,
+				ContactName: day.ContactName,
+			}
+		}
+		rooms[i] = roomStatusRoomDTO{
+			ID:           room.ID,
+			RoomNo:       room.RoomNo,
+			RoomTypeName: room.RoomTypeName,
+			Status:       room.Status,
+			Days:         days,
+		}
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, roomStatusDTO{
+		HotelID:            status.HotelID,
+		StartDate:          httpx.FormatDate(status.StartDate),
+		EndDate:            httpx.FormatDate(status.EndDate),
+		Dates:              dates,
+		UnassignedBookings: status.UnassignedBookings,
+		Rooms:              rooms,
+	})
+}

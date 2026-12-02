@@ -5,6 +5,7 @@ import {
   BedDouble,
   Building2,
   CalendarCheck,
+  CalendarRange,
   Check,
   ChevronsUpDown,
   DoorOpen,
@@ -66,6 +67,7 @@ async function onLogout() {
 
 const nav = [
   { name: 'manager-dashboard', label: '概览', icon: LayoutDashboard },
+  { name: 'manager-room-status', label: '房态', icon: CalendarRange },
   { name: 'manager-bookings', label: '订单', icon: CalendarCheck },
   { name: 'manager-rooms', label: '客房', icon: DoorOpen },
   { name: 'manager-room-types', label: '房型', icon: BedDouble },

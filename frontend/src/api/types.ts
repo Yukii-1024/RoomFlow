@@ -223,3 +223,30 @@ export interface Occupancy {
   room_nights_occupied: number
   occupancy_rate: number
 }
+
+export type RoomDayState = 'free' | 'booked' | 'checked_in' | 'maintenance' | 'inactive'
+
+export interface RoomStatusDay {
+  date: string
+  state: RoomDayState
+  booking_id?: number
+  booking_no?: string
+  contact_name?: string
+}
+
+export interface RoomStatusRow {
+  id: number
+  room_no: string
+  room_type_name: string
+  status: RoomStatus
+  days: RoomStatusDay[]
+}
+
+export interface RoomStatusMatrix {
+  hotel_id: number
+  start_date: string
+  end_date: string
+  dates: string[]
+  unassigned_bookings: number
+  rooms: RoomStatusRow[]
+}
