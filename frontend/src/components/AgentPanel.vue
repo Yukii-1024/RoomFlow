@@ -8,6 +8,7 @@ import { MessageSquareText, X } from 'lucide-vue-next'
 import { formatMoney } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { BOOKING_STATUS } from '@/utils/status'
+import AgentMarkdown from './AgentMarkdown.vue'
 import BookingConfirmation from './BookingConfirmation.vue'
 import StayOptionCard from './StayOptionCard.vue'
 import Button from './ui/Button.vue'
@@ -18,6 +19,7 @@ const route = useRoute()
 const router = useRouter()
 const checking = ref(false)
 const status = ref<AgentStatus | null>(null)
+const statusError = ref('')
 const error = ref('')
 const input = ref('')
 const pending = ref('')
@@ -60,6 +62,7 @@ watch(() => auth.user.value?.id, () => {
   clear()
   statusController?.abort()
   status.value = null
+  statusError.value = ''
   checking.value = false
   request.value = null
   open.value = false
@@ -73,14 +76,14 @@ async function checkStatus() {
   const c = new AbortController()
   statusController = c
   checking.value = true
-  error.value = ''
+  statusError.value = ''
   try {
     const result = await api.agentStatus(c.signal)
     if (!c.signal.aborted) status.value = result
   } catch (e) {
     if (!c.signal.aborted) {
       status.value = null
-      error.value = errorMessage(e, '无法读取 Agent 配置状态')
+      statusError.value = errorMessage(e, '无法读取 Agent 配置状态')
     }
   } finally {
     if (!c.signal.aborted) checking.value = false
@@ -178,9 +181,9 @@ function viewOrder(id: number, hotel: number) {
       </div>
 
       <template v-else>
-        <div class="dock-status" role="status">
-          <i class="status-dot" :class="{ 'status-dot--on': status?.enabled, 'status-dot--busy': checking }" />
-          <span class="grow">{{ checking ? '正在检查模型配置…' : status?.message ?? 'Agent 暂不可用' }}</span>
+        <div v-if="!status?.enabled" class="dock-status" role="status">
+          <i class="status-dot" :class="{ 'status-dot--busy': checking }" />
+          <span class="grow">{{ checking ? '正在检查模型配置…' : (statusError || status?.message || 'Agent 暂不可用') }}</span>
           <button type="button" class="link-btn" :disabled="checking || busy" @click="checkStatus">重新检查</button>
         </div>
 
@@ -202,7 +205,8 @@ function viewOrder(id: number, hotel: number) {
           <section v-if="entries.length || pending" class="log" aria-label="Agent 会话" aria-live="polite" :aria-busy="busy">
             <article v-for="entry in entries" :key="entry.id" class="msg" :class="{ 'msg--user': entry.role === 'user' }">
               <span class="msg-who">{{ entry.role === 'user' ? '你' : '助手' }}</span>
-              <p class="msg-text">{{ entry.content }}</p>
+              <p v-if="entry.role === 'user'" class="msg-text">{{ entry.content }}</p>
+              <AgentMarkdown v-else :content="entry.content" />
               <div v-if="entry.result" class="msg-extra">
                 <StayOptionCard v-for="option in entry.result.options" :key="`${option.hotel_id}-${option.room_type_id}`" :option="option" :disabled="busy" @choose="choose" />
                 <template v-if="entry.result.draft">
@@ -252,7 +256,6 @@ function viewOrder(id: number, hotel: number) {
             <Button v-if="busy" size="sm" @click="stop()">停止查询</Button>
             <Button v-else type="submit" variant="primary" size="sm" :disabled="!status?.enabled || !input.trim()">发送</Button>
           </div>
-          <p class="privacy">消息及必要的查询结果会发送给后端配置的模型服务；订单工具只返回摘要，不含联系人、电话和特殊要求。会话只保存在内存中，刷新、退出或换账号即清空。</p>
         </form>
       </template>
     </aside>
@@ -316,7 +319,6 @@ function viewOrder(id: number, hotel: number) {
   border-bottom: 1px solid var(--border);
 }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); flex-shrink: 0; }
-.status-dot--on { background: var(--success); }
 .status-dot--busy { background: var(--text-tertiary); }
 
 .link-btn { border: 0; padding: 0; background: none; font-size: 12px; color: var(--accent-text); }
@@ -374,7 +376,6 @@ function viewOrder(id: number, hotel: number) {
 .compose-error { font-size: 13px; color: var(--danger); }
 .compose-input { resize: none; }
 .compose-bar { display: flex; align-items: center; gap: 8px; }
-.privacy { font-size: 11px; line-height: 1.5; color: var(--text-tertiary); }
 
 .dock-enter-active, .dock-leave-active { transition: transform 0.18s ease, opacity 0.18s ease; }
 .dock-enter-from, .dock-leave-to { transform: translateX(16px); opacity: 0; }
