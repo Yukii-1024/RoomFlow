@@ -45,6 +45,29 @@ The server listens on `PORT` (default `8080`) and exposes `GET /health`.
 本地开发可使用 `.env.example` 中的 `CORS_ALLOWED_ORIGIN=*` 允许两个前端访问；
 生产部署可通过同源反向代理提供 `/api/v1`。
 
+## 交互式演示数据
+
+在 `backend` 目录运行，工具读取与后端相同的 `.env` 和 `DATABASE_URL`：
+
+```bash
+go run ./cmd/demo
+```
+
+工具启动时显示目标 PostgreSQL 地址、数据库及 schema。演示前可将 `DATABASE_URL` 指向专用演示库。
+
+| 选项 | 效果 |
+| --- | --- |
+| 1 | 输入 `清空` 后，删除目标库中的全部订单、客房、房型、酒店、管理关系和注册账号，保留表结构与迁移记录。 |
+| 2 | 生成北京、上海、杭州共 6 家上架酒店、18 个房型、72 间客房和两个演示账号。包含景观房、亲子房、双床房及维修中的客房。 |
+| 3 | 为已上架的演示酒店生成最多 36 笔订单，覆盖待入住、在住、今日应退、已退房和已取消。日期随运行日期计算，同一天重跑会跳过已存在的订单。 |
+| 0 | 退出。 |
+
+顾客端用 `guest@demo.roomflow.test` 登录，老板端用 `manager@demo.roomflow.test` 登录。两个账号的初始密码都是 `RoomFlowDemo2026!`。已有老板账号可通过 `go run ./cmd/demo -manager-email 你的老板邮箱` 启动，再选 2 绑定演示酒店。清库后需要重新注册已有老板账号，或直接使用演示老板账号。
+
+顾客端 Agent 可试问「杭州西湖附近，两人明天住两晚，每晚 650 元以内，优先湖景大床房」或「北京故宫附近，四人明天住一晚，找 750 元以内的家庭房」。老板端可按入住状态筛选，或搜索单号前缀 `RF-DEMO`。
+
+酒店名称、设施组合和价格均为演示设定。商圈和景点参考当地文旅资料，湖景房布局参考公开客房介绍。[北京旅游网](https://s.visitbeijing.com.cn/line/540)、[上海市文旅推广网](https://www.meet-in-shanghai.net/cn/venues/the-bund-central-416231/)、[杭州市人民政府公报](https://zfgb.hangzhou.gov.cn/11/105220253/t117220253054/518894.shtml)、[杭州君悦酒店客房介绍](https://www.hyatt.com/grand-hyatt/en-US/hangz-grand-hyatt-hangzhou/rooms/2VWK)。
+
 ## Layout
 
 ```
